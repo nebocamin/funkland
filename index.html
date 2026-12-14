@@ -1,0 +1,1704 @@
+<!doctype html>
+<html lang="en" class="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Funkland – MeshCore & Reticulum in the Black Forest</title>
+<meta name="description" content="A strategy-style map of Freiburg and the Black Forest where the same radios run MeshCore or Reticulum. Watch every packet travel. English and German.">
+<style>
+:root {
+	--hud: rgba(17, 21, 29, .80); --hud-line: rgba(255, 255, 255, .13); --hud-ink: #eef2f7; --hud-dim: #a8b3c4;
+	--mc: #3d7dd8; --rn: #e98a3a; --ok: #3fb56b; --bad: #e05252; --gold: #e9b53b;
+	--you: #3d6fd8; --mia: #e05f86; --lena: #d9a21b; --jonas: #2a9d8f; --sara: #8a6fdf;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html.de [lang="en"], html.en [lang="de"] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #26332a; font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--hud-ink); }
+#map { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+#map.panning { cursor: grabbing; }
+.vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(10, 14, 10, .42) 100%); }
+
+/* HUD */
+.hud { position: fixed; z-index: 5; background: var(--hud); border: 1px solid var(--hud-line); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
+#brand { top: 12px; left: 12px; padding: .55rem .7rem .65rem; display: flex; flex-direction: column; gap: .45rem; }
+#brand .title { font: 700 1.05rem/1.1 Georgia, "Times New Roman", serif; letter-spacing: .04em; }
+#brand .title small { display: block; font: 400 .72rem system-ui, sans-serif; color: var(--hud-dim); letter-spacing: 0; margin-top: .15rem; }
+.seg { display: flex; background: rgba(255, 255, 255, .07); border-radius: 10px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; border: 0; border-radius: 8px; padding: .45rem .75rem; background: transparent; color: var(--hud-dim); font: 600 .92rem system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"][data-mode="mc"] { background: var(--mc); color: #fff; }
+.seg button[aria-pressed="true"][data-mode="rn"] { background: var(--rn); color: #fff; }
+#tools { top: 12px; right: 12px; padding: .35rem .45rem; display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 24px); }
+.tb { border: 1px solid transparent; background: rgba(255, 255, 255, .06); color: var(--hud-ink); border-radius: 9px; padding: .35rem .55rem; font: 600 .85rem system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
+.tb:hover { border-color: rgba(255, 255, 255, .3); }
+.tb[aria-pressed="true"] { background: rgba(255, 255, 255, .2); border-color: rgba(255, 255, 255, .35); }
+.tb.go[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+.speed { display: flex; align-items: center; gap: .3rem; color: var(--hud-dim); font-size: .8rem; padding: 0 .3rem; }
+.speed input { width: 5.5rem; accent-color: var(--gold); }
+.speed b { color: var(--hud-ink); min-width: 2rem; }
+#stats { bottom: 12px; left: 50%; transform: translateX(-50%); padding: .4rem .8rem; font-size: .8rem; display: flex; gap: .9rem; align-items: center; white-space: nowrap; }
+#stats .m { display: flex; gap: .4rem; align-items: baseline; opacity: .55; }
+#stats .m.cur { opacity: 1; }
+#stats .m b { font-size: 1rem; }
+#stats .m i { font-style: normal; color: var(--hud-dim); }
+#stats .dotm { width: .6rem; height: .6rem; border-radius: 50%; display: inline-block; }
+@media (max-width: 1250px) { #stats { bottom: 64px; left: auto; right: 12px; transform: none; flex-wrap: wrap; max-width: 23rem; white-space: normal; } }
+@media (max-width: 720px) { #stats { display: none; } }
+#zoom { right: 12px; bottom: 12px; display: flex; flex-direction: column; padding: .25rem; gap: .25rem; }
+#zoom .tb { width: 2.2rem; text-align: center; padding: .3rem 0; font-size: 1rem; }
+#toasts { position: fixed; z-index: 6; left: 12px; bottom: 12px; display: flex; flex-direction: column-reverse; gap: .4rem; width: min(25rem, calc(100vw - 90px)); pointer-events: none; }
+.toast { background: var(--hud); border: 1px solid var(--hud-line); border-left: 4px solid var(--gold); border-radius: 10px; padding: .45rem .7rem; font-size: .86rem; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); animation: tin .25s ease-out; transition: opacity .5s, transform .5s; }
+.toast.ok { border-left-color: var(--ok); }
+.toast.bad { border-left-color: var(--bad); }
+.toast.mc { border-left-color: var(--mc); }
+.toast.rn { border-left-color: var(--rn); }
+.toast.out { opacity: 0; transform: translateX(-12px); }
+@keyframes tin { from { opacity: 0; transform: translateY(8px); } }
+
+/* station menu */
+#menu { position: fixed; z-index: 7; width: 20rem; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: .7rem .8rem .8rem; font-size: .86rem; }
+#menu h2 { margin: 0; font: 700 1.05rem Georgia, "Times New Roman", serif; display: flex; align-items: center; gap: .4rem; }
+#menu .role { color: var(--hud-dim); font-size: .8rem; margin: .1rem 0 .5rem; }
+#menu .close { position: absolute; top: .45rem; right: .5rem; border: 0; background: none; color: var(--hud-dim); font-size: 1.1rem; cursor: pointer; }
+#menu h3 { font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; color: var(--hud-dim); margin: .65rem 0 .3rem; }
+#menu .row { display: flex; flex-wrap: wrap; gap: .3rem; }
+#menu .act { border: 1px solid var(--hud-line); background: rgba(255, 255, 255, .07); color: var(--hud-ink); border-radius: 8px; padding: .3rem .55rem; font: 600 .82rem system-ui, sans-serif; cursor: pointer; display: inline-flex; align-items: center; gap: .3rem; }
+#menu .act:hover:not(:disabled) { border-color: rgba(255, 255, 255, .45); }
+#menu .act:disabled { opacity: .4; cursor: default; }
+#menu .act .dot { width: .6rem; height: .6rem; border-radius: 50%; }
+#menu table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+#menu td { padding: .22rem .2rem; border-top: 1px solid var(--hud-line); vertical-align: top; }
+#menu td.k { color: var(--hud-dim); }
+#menu .note { color: var(--hud-dim); font-size: .78rem; margin: .35rem 0 0; }
+.hx { font-family: ui-monospace, Menlo, Consolas, monospace; background: rgba(255, 255, 255, .1); border-radius: 4px; padding: 0 .25rem; font-size: .92em; }
+.chat { font-size: .8rem; border-top: 1px dashed var(--hud-line); padding: .2rem 0; }
+.chat b { font-weight: 700; }
+
+/* log drawer + help */
+#logbox { left: 12px; top: 128px; bottom: 12px; width: min(25rem, calc(100vw - 24px)); padding: .6rem .7rem; display: flex; flex-direction: column; z-index: 8; }
+#logbox h3 { margin: 0 0 .4rem; font-size: .7rem; text-transform: uppercase; letter-spacing: .09em; color: var(--hud-dim); display: flex; justify-content: space-between; align-items: center; }
+#log { list-style: none; margin: 0; padding: 0; overflow: auto; font-size: .84rem; flex: 1; }
+#log li { padding: .35rem 0; border-bottom: 1px dashed var(--hud-line); color: var(--hud-dim); overflow-wrap: anywhere; }
+#log li:first-child { color: var(--hud-ink); font-weight: 600; }
+#log li .tag { font-size: .7rem; font-weight: 700; border-radius: 4px; padding: 0 .25rem; margin-right: .3rem; color: #fff; }
+#help { z-index: 10; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(44rem, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; padding: 1.1rem 1.3rem 1.2rem; }
+#help h2 { margin: 0 0 .3rem; font: 700 1.5rem Georgia, "Times New Roman", serif; }
+#help h3 { margin: 1rem 0 .3rem; font-size: .75rem; text-transform: uppercase; letter-spacing: .09em; color: var(--gold); }
+#help p, #help li { color: #d6dde7; font-size: .92rem; }
+#help ul { padding-left: 1.2rem; margin: .3rem 0; }
+#help .cols { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem 1.2rem; }
+@media (max-width: 640px) { #help .cols { grid-template-columns: 1fr; } }
+#help .start { margin-top: 1rem; border: 0; background: var(--gold); color: #1d1a10; font: 700 1rem system-ui, sans-serif; padding: .6rem 1.2rem; border-radius: 10px; cursor: pointer; }
+#help .more { margin: .8rem 0 0; font-size: .88rem; color: var(--hud-dim); }
+#help a { color: var(--gold); }
+#help kbd { font-family: ui-monospace, Menlo, monospace; background: rgba(255, 255, 255, .12); border-radius: 4px; padding: 0 .3rem; }
+.shade { position: fixed; inset: 0; z-index: 9; background: rgba(0, 0, 0, .35); }
+
+/* map layers */
+.lbl-town { font: italic 700 calc(13px * var(--ls, 1)) Georgia, "Times New Roman", serif; fill: #3a2c1c; paint-order: stroke; stroke: rgba(250, 245, 228, .85); stroke-width: 3.5px; stroke-linejoin: round; text-anchor: middle; letter-spacing: .03em; }
+.lbl-city { font-size: calc(20px * var(--ls, 1)); letter-spacing: .12em; text-transform: uppercase; }
+.lbl-peak { font: 600 calc(11.5px * var(--ls, 1)) Georgia, "Times New Roman", serif; fill: #34402c; paint-order: stroke; stroke: rgba(245, 242, 226, .85); stroke-width: 3px; stroke-linejoin: round; text-anchor: middle; }
+.lbl-region { font: 700 34px Georgia, "Times New Roman", serif; letter-spacing: .5em; fill: rgba(40, 52, 32, .26); text-anchor: middle; text-transform: uppercase; }
+.lbl-water { font: italic 600 calc(13px * var(--ls, 1)) Georgia, "Times New Roman", serif; fill: #2d5f8a; letter-spacing: .2em; text-anchor: middle; paint-order: stroke; stroke: rgba(220, 236, 248, .6); stroke-width: 3px; }
+.lbl-grid { font: 600 12px Georgia, serif; fill: rgba(60, 46, 26, .55); text-anchor: middle; dominant-baseline: central; }
+.link path { vector-effect: non-scaling-stroke; }
+.link .vis { stroke: #b35d16; stroke-width: 2.4; stroke-dasharray: 2 7; stroke-linecap: round; opacity: .5; }
+.link.tcp .vis { stroke: #2d6fa8; stroke-dasharray: 10 5; stroke-width: 2.6; opacity: .75; }
+.link .hit { stroke: transparent; stroke-width: 16; cursor: pointer; }
+.link:hover .vis { opacity: .95; stroke-width: 4; }
+.link.blocked .vis { stroke: var(--bad); stroke-dasharray: 5 6; opacity: .85; }
+.link .cut { opacity: 0; pointer-events: none; text-anchor: middle; dominant-baseline: central; font-size: 16px; }
+.link.blocked .cut { opacity: 1; }
+.link.lit .vis { stroke: #ffe07a; stroke-dasharray: none; opacity: 1; stroke-width: 3.5; }
+.link.gone { display: none; }
+.st { cursor: pointer; }
+.st .base { fill: rgba(250, 248, 238, .96); stroke-width: 3; }
+.st.infra .base { stroke: #8a5a2b; }
+.mode-mc .st.infra .base { stroke: var(--mc); }
+.mode-rn .st.infra .base { stroke: var(--rn); }
+.st.svc .base { stroke: #7a4fd0; stroke-dasharray: 5 3; }
+.st.cloud .base { stroke: #2d6fa8; }
+.st.sel .base { stroke: #ffd34d !important; stroke-width: 5; stroke-dasharray: none; }
+.st.off { opacity: .38; }
+.st .icon { text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.st .banner rect { fill: rgba(26, 30, 38, .82); }
+.st .banner text { fill: #f4f1e6; font: 700 11.5px system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.st .chip rect { stroke: rgba(0, 0, 0, .25); stroke-width: .8; }
+.st .chip text { font: 700 9.5px ui-monospace, Menlo, Consolas, monospace; fill: #fff; text-anchor: middle; dominant-baseline: central; }
+.st .zz { text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.st.ping .base { animation: ping .5s; }
+@keyframes ping { 40% { stroke-width: 9; } }
+.mode-mc .rn-only, .mode-rn .mc-only { display: none; }
+#fx text { text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+#ranges circle { fill: rgba(255, 220, 140, .05); stroke: rgba(160, 90, 20, .35); stroke-width: 1.5; stroke-dasharray: 4 6; }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } .st.ping .base { animation: none; } }
+@media (max-width: 700px) {
+	#tools { top: auto; bottom: 12px; left: 12px; right: 62px; justify-content: flex-start; }
+	#toasts { bottom: 118px; }
+	#brand { right: 12px; }
+	#logbox { top: 120px; bottom: 118px; }
+}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem;color:#fff">This game needs JavaScript. · Dieses Spiel braucht JavaScript.</p></noscript>
+
+<svg id="map" class="mode-mc" role="application" aria-label="Map">
+	<defs>
+		<pattern id="pTrees" width="22" height="22" patternUnits="userSpaceOnUse">
+			<circle cx="5" cy="6" r="3.4" fill="#3f6b3c" opacity=".55"/><circle cx="16" cy="9" r="2.8" fill="#35603a" opacity=".5"/>
+			<circle cx="10" cy="17" r="3.1" fill="#47753f" opacity=".5"/><circle cx="20" cy="19" r="2.2" fill="#3a653a" opacity=".45"/>
+		</pattern>
+		<pattern id="pVines" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+			<rect width="9" height="9" fill="#cdd48d"/><line x1="0" y1="2" x2="9" y2="2" stroke="#8fa056" stroke-width="1.6" stroke-dasharray="1.5 2"/>
+		</pattern>
+		<pattern id="pFrance" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+			<rect width="14" height="14" fill="#d9d3b4"/><line x1="0" y1="0" x2="0" y2="14" stroke="#cbc39f" stroke-width="5"/>
+		</pattern>
+		<radialGradient id="gSummit"><stop offset="0" stop-color="#f4f0e0" stop-opacity=".95"/><stop offset="1" stop-color="#f4f0e0" stop-opacity="0"/></radialGradient>
+	</defs>
+	<g id="viewport">
+		<g id="terrain"></g>
+		<g id="ranges"></g>
+		<g id="links"></g>
+		<g id="rings"></g>
+		<g id="routes"></g>
+		<g id="stations"></g>
+		<g id="fx"></g>
+	</g>
+</svg>
+<div class="vignette"></div>
+
+<div id="brand" class="hud">
+	<div class="title">Funkland<small><span lang="en">Freiburg &amp; the Black Forest</span><span lang="de">Freiburg &amp; Schwarzwald</span></small></div>
+	<div class="seg" role="group" aria-label="Protocol">
+		<button type="button" data-mode="mc" aria-pressed="true">📡 MeshCore</button>
+		<button type="button" data-mode="rn" aria-pressed="false">🕸️ Reticulum</button>
+	</div>
+</div>
+
+<div id="stats" class="hud" aria-live="polite"></div>
+
+<div id="tools" class="hud">
+	<button type="button" class="tb go" id="autoBtn" aria-pressed="false"></button>
+	<label class="speed">🐢 <input type="range" id="speed" min="0" max="3" step="1" value="1"> 🐇 <b id="speedTxt">1×</b></label>
+	<button type="button" class="tb" id="rangeBtn" aria-pressed="false"></button>
+	<button type="button" class="tb" id="logBtn" aria-pressed="false"></button>
+	<button type="button" class="tb" id="resetBtn"></button>
+	<button type="button" class="tb" id="helpBtn">?</button>
+	<button type="button" class="tb" id="langBtn"></button>
+</div>
+
+<div id="zoom" class="hud">
+	<button type="button" class="tb" id="zin" aria-label="Zoom in">+</button>
+	<button type="button" class="tb" id="zout" aria-label="Zoom out">−</button>
+	<button type="button" class="tb" id="zfit" aria-label="Fit map">⌂</button>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+<div id="menu" class="hud" hidden></div>
+<div id="logbox" class="hud" hidden><h3><span id="logTitle"></span><button type="button" class="tb" id="logClose">✕</button></h3><ul id="log"></ul></div>
+
+<div id="shade" class="shade" hidden></div>
+<div id="help" class="hud" hidden>
+	<div lang="en">
+		<h2>Funkland</h2>
+		<p>Freiburg and the Black Forest, with radios on real hills, towers and roofs. The <b>same hardware</b> runs either <b>MeshCore</b> or <b>Reticulum</b>; switch at the top left and watch how differently the same message travels.</p>
+		<div class="cols">
+			<div><h3>📡 MeshCore</h3><ul>
+				<li>Towers are <b>repeaters</b>; people's radios never repeat.</li>
+				<li>The first message <b>floods</b> through every repeater, then the learned <b>path</b> rides in each packet.</li>
+				<li>Groups are <b>channels</b>: one flood, no receipt.</li>
+				<li>The club house is a <b>room server</b>: posts wait there for you.</li>
+			</ul></div>
+			<div><h3>🕸️ Reticulum</h3><ul>
+				<li>Towers are <b>transport nodes</b>; each knows only the <b>next step</b>.</li>
+				<li>No path yet? A <b>path request</b> asks around, the answer sets up the way.</li>
+				<li>The club house is a <b>propagation node</b> (mailbox) and runs the group chat.</li>
+				<li>Some radios also have <b>internet</b> (TCP): Reticulum mixes both.</li>
+			</ul></div>
+		</div>
+		<h3>How to play</h3>
+		<ul>
+			<li><b>Click a person</b> to send a message, write to the group or switch the radio off. <b>Click a tower</b> to look inside or switch it off. <b>Click a line</b> to block it.</li>
+			<li><b>▶ Traffic</b> lets the mesh live on its own. The counter at the bottom compares both protocols.</li>
+			<li>Drag to move, scroll or pinch to zoom. Keys: <kbd>M</kbd> switch protocol, <kbd>Space</kbd> traffic, <kbd>L</kbd> log, <kbd>Esc</kbd> close.</li>
+		</ul>
+	</div>
+	<div lang="de">
+		<h2>Funkland</h2>
+		<p>Freiburg und der Schwarzwald, mit Funkgeräten auf echten Bergen, Türmen und Dächern. <b>Dieselbe Hardware</b> läuft entweder mit <b>MeshCore</b> oder mit <b>Reticulum</b>; schalte oben links um und schau, wie unterschiedlich dieselbe Nachricht reist.</p>
+		<div class="cols">
+			<div><h3>📡 MeshCore</h3><ul>
+				<li>Türme sind <b>Repeater</b>; die Funkgeräte der Leute wiederholen nie.</li>
+				<li>Die erste Nachricht <b>flutet</b> durch alle Repeater, danach reist der gelernte <b>Pfad</b> in jedem Paket mit.</li>
+				<li>Gruppen sind <b>Kanäle</b>: eine Flut, keine Bestätigung.</li>
+				<li>Das Vereinsheim ist ein <b>Room-Server</b>: Beiträge warten dort auf dich.</li>
+			</ul></div>
+			<div><h3>🕸️ Reticulum</h3><ul>
+				<li>Türme sind <b>Transport-Knoten</b>; jeder kennt nur den <b>nächsten Schritt</b>.</li>
+				<li>Noch kein Pfad? Eine <b>Pfadanfrage</b> fragt herum, die Antwort legt den Weg fest.</li>
+				<li>Das Vereinsheim ist ein <b>Propagation-Knoten</b> (Briefkasten) und betreibt den Gruppenchat.</li>
+				<li>Manche Geräte haben auch <b>Internet</b> (TCP): Reticulum mischt beides.</li>
+			</ul></div>
+		</div>
+		<h3>So spielst du</h3>
+		<ul>
+			<li><b>Klick auf eine Person</b>, um eine Nachricht zu schicken, der Gruppe zu schreiben oder das Funkgerät auszuschalten. <b>Klick auf einen Turm</b>, um hineinzuschauen oder ihn auszuschalten. <b>Klick auf eine Linie</b>, um sie zu blockieren.</li>
+			<li><b>▶ Verkehr</b> lässt das Mesh von selbst leben. Der Zähler unten vergleicht beide Protokolle.</li>
+			<li>Ziehen zum Verschieben, Scrollen oder Zwei-Finger-Zoom zum Zoomen. Tasten: <kbd>M</kbd> Protokoll wechseln, <kbd>Leertaste</kbd> Verkehr, <kbd>L</kbd> Protokoll-Liste, <kbd>Esc</kbd> schließen.</li>
+		</ul>
+	</div>
+	<p class="more"><span lang="en">Want the background first?</span><span lang="de">Erst die Hintergründe?</span> <a href="https://nebocamin.github.io/meshcore-explained/">MeshCore</a> · <a href="https://nebocamin.github.io/reticulum-explained/">Reticulum</a> · <a href="https://nebocamin.github.io/matrix-explained/">Matrix</a> <span lang="en">explained</span><span lang="de">erklärt</span></p>
+	<button type="button" class="start" id="helpStart"><span lang="en">Let's go</span><span lang="de">Los geht's</span></button>
+</div>
+
+<script>
+'use strict';
+
+/* ================= language ================= */
+let lang = 'en';
+const T = (en, de) => ({ en, de });
+const tr = (o) => (o == null ? '' : typeof o === 'string' ? o : o[lang]);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt = (n, d = 1) => n.toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { maximumFractionDigits: d, minimumFractionDigits: d });
+
+/* ================= geography ================= */
+const LAT0 = 48.17, LON0 = 7.50, LAT1 = 47.80, LON1 = 8.28, KM = 30;
+const KX = 74.5 * KM, KY = 111.2 * KM;
+const MW = Math.round((LON1 - LON0) * KX), MH = Math.round((LAT0 - LAT1) * KY);
+const P = (lat, lon) => [(lon - LON0) * KX, (LAT0 - lat) * KY];
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => {
+	const e = document.createElementNS(NS, tag);
+	for (const k in attrs) e.setAttribute(k, attrs[k]);
+	if (parent) parent.append(e);
+	return e;
+};
+const f1 = (n) => Math.round(n * 10) / 10;
+function rng(seed) {
+	return () => {
+		seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+		let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+		t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+		return ((t ^ t >>> 14) >>> 0) / 4294967296;
+	};
+}
+function crPath(p, closed = true) {
+	const n = p.length;
+	const g = (i) => (closed ? p[(i + n) % n] : p[Math.max(0, Math.min(n - 1, i))]);
+	let d = `M${f1(p[0][0])},${f1(p[0][1])}`;
+	const last = closed ? n : n - 1;
+	for (let i = 0; i < last; i++) {
+		const p0 = g(i - 1), p1 = g(i), p2 = g(i + 1), p3 = g(i + 2);
+		d += `C${f1(p1[0] + (p2[0] - p0[0]) / 6)},${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)},${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])},${f1(p2[1])}`;
+	}
+	return closed ? d + 'Z' : d;
+}
+function blobPts(cx, cy, r, rough, R, n = 26, sx = 1, sy = 1, rot = 0) {
+	const a1 = R() * 6.28, a2 = R() * 6.28, a3 = R() * 6.28;
+	const pts = [];
+	for (let i = 0; i < n; i++) {
+		const t = (i / n) * Math.PI * 2;
+		const rr = r * (1 + rough * (0.5 * Math.sin(2 * t + a1) + 0.3 * Math.sin(3 * t + a2) + 0.2 * Math.sin(5 * t + a3)));
+		const x = Math.cos(t) * rr * sx, y = Math.sin(t) * rr * sy;
+		pts.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]);
+	}
+	return pts;
+}
+function inPoly(pt, poly) {
+	let inside = false;
+	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+		const [xi, yi] = poly[i], [xj, yj] = poly[j];
+		if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) inside = !inside;
+	}
+	return inside;
+}
+const LL = (arr) => arr.map(([la, lo]) => P(la, lo));
+
+const FOREST = LL([[48.17, 7.935], [48.15, 7.928], [48.125, 7.915], [48.105, 7.905], [48.09, 7.915], [48.075, 7.902], [48.06, 7.892], [48.045, 7.887], [48.03, 7.893], [48.016, 7.884], [48.003, 7.872], [47.99, 7.874], [47.977, 7.862], [47.962, 7.838], [47.945, 7.815], [47.93, 7.80], [47.915, 7.79], [47.9, 7.776], [47.885, 7.757], [47.868, 7.746], [47.85, 7.741], [47.83, 7.731], [47.8, 7.72], [47.8, 8.28], [48.17, 8.28]]);
+const CLEARINGS = [
+	LL([[47.986, 7.883], [47.988, 7.93], [47.978, 7.985], [47.957, 8.003], [47.944, 7.965], [47.95, 7.922], [47.965, 7.893]]),
+	LL([[48.103, 7.905], [48.108, 7.958], [48.099, 8.003], [48.086, 7.993], [48.089, 7.952], [48.091, 7.912]]),
+	LL([[47.923, 8.07], [47.925, 8.2], [47.893, 8.24], [47.877, 8.16], [47.88, 8.1], [47.896, 8.068]]),
+];
+const RIVERS = [
+	{ w: 13, pts: LL([[48.175, 7.584], [48.15, 7.578], [48.12, 7.574], [48.09, 7.572], [48.06, 7.577], [48.035, 7.583], [48.01, 7.575], [47.98, 7.564], [47.95, 7.556], [47.92, 7.55], [47.89, 7.545], [47.86, 7.54], [47.83, 7.535], [47.795, 7.528]]) },
+	{ w: 3.5, pts: LL([[47.966, 7.975], [47.97, 7.935], [47.982, 7.9], [47.99, 7.87], [47.996, 7.84], [48.006, 7.81], [48.03, 7.782], [48.06, 7.775], [48.1, 7.77], [48.14, 7.755], [48.156, 7.745]]) },
+	{ w: 4, pts: LL([[48.1, 8.03], [48.095, 7.985], [48.094, 7.96], [48.1, 7.925], [48.106, 7.893], [48.121, 7.862], [48.134, 7.822], [48.149, 7.782], [48.156, 7.745], [48.165, 7.7], [48.172, 7.65]]) },
+];
+const ROADS = [
+	{ w: 3.2, c: '#f2c867', pts: LL([[48.175, 7.792], [48.12, 7.791], [48.06, 7.79], [48.012, 7.782], [47.962, 7.752], [47.912, 7.722], [47.862, 7.682], [47.795, 7.645]]) },
+	{ w: 2.4, c: '#f5e5a6', pts: LL([[47.99, 7.872], [47.975, 7.92], [47.966, 7.955], [47.945, 8.0], [47.925, 8.05], [47.905, 8.1], [47.9, 8.16], [47.913, 8.21], [47.92, 8.285]]) },
+];
+const LAKES = [[47.8935, 8.1475, 1.05, 0.42, 0.45], [47.823, 8.168, 0.55, 2.3, -0.35]];
+const MOUNTAINS = [
+	[47.8742, 8.004, 1493, T('Feldberg', 'Feldberg'), true], [47.8228, 7.8333, 1414, T('Belchen', 'Belchen'), true],
+	[47.911, 7.898, 1284, T('Schauinsland', 'Schauinsland'), true], [48.0628, 8.0156, 1241, T('Kandel', 'Kandel'), true],
+	[47.866, 7.958, 1386, T('Stübenwasen', 'Stübenwasen')], [47.947, 8.032, 1198, T('Hinterwaldkopf', 'Hinterwaldkopf'), true],
+	[48.008, 7.905, 737, T('Rosskopf', 'Roßkopf'), true], [47.889, 8.183, 1190, T('Hochfirst', 'Hochfirst'), true],
+	[48.105, 7.668, 557, T('Totenkopf', 'Totenkopf'), true],
+	[47.985, 8.11, 1080], [48.02, 8.075, 1010], [48.105, 8.06, 930], [48.142, 7.99, 820], [47.848, 7.9, 1210], [47.842, 8.1, 1130],
+	[47.953, 8.17, 1020], [48.05, 8.2, 960], [48.13, 8.16, 900], [47.935, 7.858, 930], [47.862, 7.8, 1020], [48.0, 8.225, 1000],
+	[48.08, 8.12, 960], [47.81, 8.23, 1060], [48.04, 7.95, 850], [47.97, 8.06, 1150], [48.155, 8.08, 840], [47.905, 7.985, 1170],
+];
+const TOWNS = [
+	[47.995, 7.85, 5, T('Freiburg', 'Freiburg'), true], [48.032, 7.585, 2, T('Breisach', 'Breisach')], [48.121, 7.849, 2.6, T('Emmendingen', 'Emmendingen')],
+	[48.094, 7.962, 2, T('Waldkirch', 'Waldkirch')], [48.068, 7.878, 1.5, T('Denzlingen', 'Denzlingen')], [48.043, 7.866, 1.2, T('Gundelfingen', 'Gundelfingen')],
+	[47.966, 7.955, 1.5, T('Kirchzarten', 'Kirchzarten')], [47.882, 7.731, 1.4, T('Staufen', 'Staufen')], [47.918, 7.702, 2, T('Bad Krozingen', 'Bad Krozingen')],
+	[48.044, 7.646, 1.3, T('Ihringen', 'Ihringen')], [48.142, 7.702, 1.5, T('Endingen', 'Endingen')], [47.903, 8.158, 1.1, T('Titisee', 'Titisee')],
+	[47.913, 8.212, 1.8, T('Neustadt', 'Neustadt')], [47.904, 8.106, 1.1, T('Hinterzarten', 'Hinterzarten')], [47.829, 7.944, 1.3, T('Todtnau', 'Todtnau')],
+	[47.932, 7.952, 0.9, T('Oberried', 'Oberried')], [48.033, 7.763, 1, T('Umkirch', 'Umkirch')], [48.017, 7.528, 1.6, T('Neuf-Brisach', 'Neuf-Brisach')],
+];
+
+function buildTerrain() {
+	const outer = document.getElementById('terrain');
+	const R = rng(7);
+	el('rect', { x: -2000, y: -2000, width: MW + 4000, height: MH + 4000, fill: '#3a3226' }, outer);
+	el('rect', { x: -8, y: -8, width: MW + 16, height: MH + 16, fill: '#2a241b', opacity: .6, transform: 'translate(10,12)' }, outer);
+	const cp = el('clipPath', { id: 'mapClip' }, document.querySelector('#map defs'));
+	el('rect', { x: 0, y: 0, width: MW, height: MH }, cp);
+	const g = el('g', { 'clip-path': 'url(#mapClip)' }, outer);
+	el('rect', { x: 0, y: 0, width: MW, height: MH, fill: '#e4ddb8' }, g);
+	// France (west of the Rhine)
+	const rhine = RIVERS[0].pts;
+	el('path', { d: `M0,0 ${rhine.map(([x, y]) => `L${f1(x)},${f1(y)}`).join(' ')} L0,${MH}Z`, fill: 'url(#pFrance)' }, g);
+	// farmland mosaic
+	const fields = el('g', {}, g);
+	const pal = ['#dfe6b0', '#e9e1b4', '#cfdca0', '#e6d49c', '#d4e2b4', '#e2dba6', '#c9d89a', '#ebe4c0'];
+	for (let y = -10; y < MH + 20; y += 30) {
+		for (let x = -10; x < MW + 20; x += 38) {
+			const cx = x + R() * 10, cy = y + R() * 8;
+			if (inPoly([cx, cy], FOREST) && !CLEARINGS.some((c) => inPoly([cx, cy], c))) continue;
+			const w = 32 + R() * 14, h = 24 + R() * 12, a = (R() - .5) * .6;
+			const pts = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([px, py]) => [cx + px * Math.cos(a) - py * Math.sin(a) + (R() - .5) * 6, cy + px * Math.sin(a) + py * Math.cos(a) + (R() - .5) * 6]);
+			el('path', { d: 'M' + pts.map((p) => p.map(f1).join(',')).join('L') + 'Z', fill: pal[Math.floor(R() * pal.length)], stroke: 'rgba(120,110,70,.18)', 'stroke-width': .8 }, fields);
+		}
+	}
+	// forest
+	const fPath = crPath(FOREST.map(([x, y]) => [x + (R() - .5) * 6, y + (R() - .5) * 6]), true);
+	el('path', { d: fPath, fill: '#6f955f' }, g);
+	el('path', { d: fPath, fill: 'url(#pTrees)' }, g);
+	for (const c of CLEARINGS) el('path', { d: crPath(c), fill: '#cfdb9e', stroke: 'rgba(80,110,60,.35)', 'stroke-width': 2 }, g);
+	// Kaiserstuhl & Tuniberg vineyards
+	const [kx, ky] = P(48.103, 7.672);
+	el('path', { d: crPath(blobPts(kx, ky, 150, .18, R, 30, 1.05, 1)), fill: 'url(#pVines)', stroke: 'rgba(110,120,60,.5)', 'stroke-width': 2 }, g);
+	const [tx, ty] = P(48.02, 7.702);
+	el('path', { d: crPath(blobPts(tx, ty, 38, .15, R, 22, 1, 3.6, -0.25)), fill: 'url(#pVines)', stroke: 'rgba(110,120,60,.5)', 'stroke-width': 2 }, g);
+	// relief
+	const relief = el('g', {}, g);
+	for (const [la, lo, h, name] of MOUNTAINS) {
+		const [x, y] = P(la, lo);
+		const r = 34 + (h - 400) * 0.13;
+		const a = name ? 1 : .65;
+		el('path', { d: crPath(blobPts(x + r * .16, y + r * .2, r * .9, .22, R)), fill: '#1f3a24', opacity: .13 * a }, relief);
+		const cols = ['#678c58', '#7f9d66', '#9db07a', '#bfc195'];
+		for (let k = 0; k < 4; k++) {
+			el('path', { d: crPath(blobPts(x - k * r * .03, y - k * r * .04, r * (1 - k * .24), .2 + k * .04, R)), fill: cols[k], opacity: (.3 + k * .09) * a, stroke: 'rgba(52,58,32,.3)', 'stroke-width': 1 }, relief);
+		}
+		if (h > 1300) el('path', { d: crPath(blobPts(x - r * .1, y - r * .12, r * .17, .3, R)), fill: '#ece6cc', opacity: .75 }, relief);
+	}
+	// lakes & rivers
+	for (const [la, lo, rx, ry, rot] of LAKES) {
+		const [x, y] = P(la, lo);
+		el('path', { d: crPath(blobPts(x, y, KM, .12, R, 20, rx, ry, rot)), fill: '#7fb3dc', stroke: '#4f86b4', 'stroke-width': 1.5 }, g);
+	}
+	for (const r of RIVERS) {
+		const d = crPath(r.pts, false);
+		el('path', { d, fill: 'none', stroke: '#4f86b4', 'stroke-width': r.w + 2.5, 'stroke-linecap': 'round', opacity: .9 }, g);
+		el('path', { d, fill: 'none', stroke: '#8fc0e6', 'stroke-width': r.w, 'stroke-linecap': 'round' }, g);
+	}
+	// border along the Rhine
+	el('path', { d: crPath(rhine.map(([x, y]) => [x - 12, y]), false), fill: 'none', stroke: 'rgba(120,40,60,.55)', 'stroke-width': 2.2, 'stroke-dasharray': '10 5 2 5' }, g);
+	// roads
+	for (const r of ROADS) {
+		const d = crPath(r.pts, false);
+		el('path', { d, fill: 'none', stroke: '#9b7a3a', 'stroke-width': r.w + 2, 'stroke-linecap': 'round', opacity: .6 }, g);
+		el('path', { d, fill: 'none', stroke: r.c, 'stroke-width': r.w, 'stroke-linecap': 'round' }, g);
+	}
+	// towns
+	const towns = el('g', {}, g);
+	for (const [la, lo, size] of TOWNS) {
+		const [x, y] = P(la, lo);
+		const n = Math.round(size * 13);
+		for (let i = 0; i < n; i++) {
+			const a = R() * 6.28, d = Math.sqrt(R()) * size * 16;
+			const hx = x + Math.cos(a) * d, hy = y + Math.sin(a) * d * .8;
+			const w = 5 + R() * 4, h = 4 + R() * 3;
+			el('rect', { x: f1(hx - w / 2), y: f1(hy - h / 2), width: f1(w), height: f1(h), fill: ['#b9603f', '#c96f4a', '#a9553a', '#d08b64'][Math.floor(R() * 4)], stroke: '#6f3a26', 'stroke-width': .5, transform: `rotate(${Math.round((R() - .5) * 50)} ${f1(hx)} ${f1(hy)})` }, towns);
+		}
+	}
+	const [mx, my] = P(47.9955, 7.853);
+	el('path', { d: `M${mx - 5},${my + 7}L${mx - 5},${my - 4}L${mx},${my - 16}L${mx + 5},${my - 4}L${mx + 5},${my + 7}Z`, fill: '#7c4a32', stroke: '#3d2416', 'stroke-width': 1 }, towns);
+	// grid
+	const grid = el('g', {}, g);
+	const step = 5 * KM;
+	for (let x = 0, i = 0; x <= MW; x += step, i++) {
+		el('line', { x1: x, y1: 0, x2: x, y2: MH, stroke: 'rgba(70,52,24,.13)', 'stroke-width': 1.2 }, grid);
+		if (x + step / 2 < MW) for (const yy of [14, MH - 14]) el('text', { class: 'lbl-grid', x: x + step / 2, y: yy }, grid).textContent = String.fromCharCode(65 + i);
+	}
+	for (let y = 0, i = 0; y <= MH; y += step, i++) {
+		el('line', { x1: 0, y1: y, x2: MW, y2: y, stroke: 'rgba(70,52,24,.13)', 'stroke-width': 1.2 }, grid);
+		if (y + step / 2 < MH) for (const xx of [14, MW - 14]) el('text', { class: 'lbl-grid', x: xx, y: y + step / 2 }, grid).textContent = String(i + 1);
+	}
+	// frame
+	el('rect', { x: 0, y: 0, width: MW, height: MH, fill: 'none', stroke: '#4b3a22', 'stroke-width': 6 }, outer);
+	el('rect', { x: 9, y: 9, width: MW - 18, height: MH - 18, fill: 'none', stroke: 'rgba(75,58,34,.55)', 'stroke-width': 1.5 }, g);
+	// compass
+	const [cx, cy] = P(47.838, 8.235);
+	const comp = el('g', { transform: `translate(${f1(cx)},${f1(cy)})`, opacity: .75 }, g);
+	el('circle', { r: 34, fill: 'rgba(250,246,230,.6)', stroke: '#4b3a22', 'stroke-width': 1.5 }, comp);
+	el('path', { d: 'M0,-30L7,0L0,30L-7,0Z', fill: '#4b3a22' }, comp);
+	el('path', { d: 'M0,-30L7,0L-7,0Z', fill: '#b5452f' }, comp);
+	el('path', { d: 'M-30,0L0,-6L30,0L0,6Z', fill: 'rgba(75,58,34,.5)' }, comp);
+	el('text', { class: 'lbl-grid', y: -44, 'font-size': 14 }, comp).textContent = 'N';
+	// scale bar
+	const sb = el('g', { transform: `translate(${40},${MH - 44})` }, g);
+	for (let i = 0; i < 2; i++) el('rect', { x: i * step, y: 0, width: step, height: 7, fill: i ? '#f5efd8' : '#4b3a22', stroke: '#4b3a22', 'stroke-width': 1.2 }, sb);
+	for (const [x, t] of [[0, '0'], [step, '5'], [2 * step, '10 km']]) el('text', { class: 'lbl-grid', x, y: -9 }, sb).textContent = t;
+	// labels
+	const labels = el('g', { id: 'mapLabels' }, g);
+	const OFF = { Freiburg: [-95, 108], Ihringen: [-50, 4], Staufen: [-48, 4], Gundelfingen: [-62, 4], Titisee: [6, -22], Hinterzarten: [-10, -22], Emmendingen: [-48, -14], Waldkirch: [40, 34], Denzlingen: [-50, 0] };
+	for (const [la, lo, , name, city] of TOWNS) {
+		const [x, y] = P(la, lo);
+		const [dx, dy] = OFF[name.en] || [0, 30];
+		const t = el('text', { class: 'lbl-town' + (city ? ' lbl-city' : ''), x: f1(x + dx), y: f1(y + dy), 'data-i18n': JSON.stringify(name) }, labels);
+		t.textContent = tr(name);
+	}
+	for (const [la, lo, h, name, staffed] of MOUNTAINS) {
+		if (!name) continue;
+		const [x, y] = P(la, lo);
+		if (staffed) {
+			const t = el('text', { class: 'lbl-peak', x: f1(x - 24), y: f1(y - 20), 'text-anchor': 'end', style: 'text-anchor:end' }, labels);
+			t.textContent = `▲ ${h} m`;
+			continue;
+		}
+		el('path', { d: `M${f1(x - 6)},${f1(y + 4)}L${f1(x)},${f1(y - 6)}L${f1(x + 6)},${f1(y + 4)}Z`, fill: '#4b3a22' }, labels);
+		const t = el('text', { class: 'lbl-peak', x: f1(x), y: f1(y + 18), 'data-i18n': JSON.stringify(T(`${name.en} ${h} m`, `${name.de} ${h} m`)) }, labels);
+		t.textContent = `${tr(name)} ${h} m`;
+	}
+	const region = (la, lo, txt, cls, rot = 0) => {
+		const [x, y] = P(la, lo);
+		const t = el('text', { class: cls, x: f1(x), y: f1(y), transform: rot ? `rotate(${rot} ${f1(x)} ${f1(y)})` : '', 'data-i18n': JSON.stringify(txt) }, labels);
+		t.textContent = tr(txt);
+	};
+	region(47.985, 8.135, T('Black Forest', 'Schwarzwald'), 'lbl-region');
+	region(47.95, 7.65, T('Upper Rhine Plain', 'Oberrheinebene'), 'lbl-region', -8);
+	region(47.89, 7.515, T('France', 'Frankreich'), 'lbl-region', -82);
+	region(48.13, 7.63, T('Kaiserstuhl', 'Kaiserstuhl'), 'lbl-water');
+	region(47.95, 7.578, T('Rhine', 'Rhein'), 'lbl-water', -84);
+	region(47.877, 8.146, T('Titisee', 'Titisee'), 'lbl-water');
+	region(47.79 + .045, 8.205, T('Schluchsee', 'Schluchsee'), 'lbl-water', -62);
+	// paper texture
+	const cv = document.createElement('canvas'); cv.width = cv.height = 160;
+	const cx2 = cv.getContext('2d'), img = cx2.createImageData(160, 160), R2 = rng(3);
+	for (let i = 0; i < img.data.length; i += 4) { const v = 120 + R2() * 135; img.data[i] = v; img.data[i + 1] = v * .96; img.data[i + 2] = v * .85; img.data[i + 3] = 255; }
+	cx2.putImageData(img, 0, 0);
+	const defs = document.querySelector('#map defs');
+	const pat = el('pattern', { id: 'pPaper', width: 160, height: 160, patternUnits: 'userSpaceOnUse' }, defs);
+	el('image', { href: cv.toDataURL(), width: 160, height: 160 }, pat);
+	el('rect', { x: 0, y: 0, width: MW, height: MH, fill: 'url(#pPaper)', opacity: .13, style: 'mix-blend-mode:multiply', 'pointer-events': 'none' }, g);
+}
+
+/* ================= stations & links ================= */
+const PEOPLE = ['you', 'mia', 'lena', 'jonas', 'sara'];
+const STATIONS = {
+	neb: { kind: 'infra', lat: 47.975, lon: 7.842, name: T('Nebelfunk', 'Nebelfunk'), hash: 'f5', where: T('a rooftop in Haslach', 'ein Dach in Haslach'), city: true },
+	sbg: { kind: 'infra', lat: 47.9937, lon: 7.8625, name: T('Schlossberg', 'Schlossberg'), hash: '3a', where: T('lookout tower above the old town', 'Aussichtsturm über der Altstadt'), city: true },
+	uni: { kind: 'infra', lat: 48.012, lon: 7.842, name: T('Uni roof', 'Uni-Dach'), hash: 'c2', where: T('institute roof', 'Institutsdach'), city: true },
+	ros: { kind: 'infra', lat: 48.008, lon: 7.905, name: T('Rosskopf', 'Roßkopf'), hash: '7e', where: T('737 m, lookout tower', '737 m, Aussichtsturm') },
+	sch: { kind: 'infra', lat: 47.911, lon: 7.898, name: T('Schauinsland', 'Schauinsland'), hash: '91', where: T('1284 m, Freiburg\'s local mountain', '1284 m, Freiburgs Hausberg') },
+	kan: { kind: 'infra', lat: 48.0628, lon: 8.0156, name: T('Kandel', 'Kandel'), hash: '5c', where: T('1241 m', '1241 m') },
+	fel: { kind: 'infra', lat: 47.8742, lon: 8.004, name: T('Feldberg', 'Feldberg'), hash: 'd1', where: T('1493 m, highest peak of the Black Forest', '1493 m, höchster Gipfel des Schwarzwalds') },
+	bel: { kind: 'infra', lat: 47.8228, lon: 7.8333, name: T('Belchen', 'Belchen'), hash: '4b', where: T('1414 m', '1414 m') },
+	kai: { kind: 'infra', lat: 48.105, lon: 7.668, name: T('Kaiserstuhl', 'Kaiserstuhl'), hash: 'e2', where: T('Totenkopf, 557 m', 'Totenkopf, 557 m') },
+	tun: { kind: 'infra', lat: 48.02, lon: 7.70, name: T('Tuniberg', 'Tuniberg'), hash: 'a8', where: T('314 m, between the vineyards', '314 m, zwischen den Reben') },
+	hoc: { kind: 'infra', lat: 48.112, lon: 7.885, name: T('Hochburg', 'Hochburg'), hash: 'b9', where: T('castle ruin near Emmendingen', 'Burgruine bei Emmendingen') },
+	stf: { kind: 'infra', lat: 47.882, lon: 7.735, name: T('Staufen castle', 'Burg Staufen'), hash: '08', where: T('castle hill above Staufen', 'Burgberg über Staufen') },
+	tit: { kind: 'infra', lat: 47.889, lon: 8.183, name: T('Hochfirst', 'Hochfirst'), hash: '6f', where: T('1190 m, tower above the Titisee', '1190 m, Turm über dem Titisee') },
+	hwk: { kind: 'infra', lat: 47.947, lon: 8.032, name: T('Hinterwaldkopf', 'Hinterwaldkopf'), hash: '27', where: T('1198 m', '1198 m') },
+	svc: { kind: 'svc', lat: 48.046, lon: 7.872, name: T('Club house', 'Vereinsheim'), hash: '6b', where: T('Gundelfingen', 'Gundelfingen') },
+	you: { kind: 'person', lat: 47.997, lon: 7.814, name: T('You', 'Du'), hash: 'b4', color: '#3d6fd8', icon: '💻', where: T('at home in Freiburg-West', 'zu Hause in Freiburg-West') },
+	mia: { kind: 'person', lat: 47.882, lon: 7.946, name: T('Mia', 'Mia'), hash: '2d', color: '#e05f86', icon: '📱', where: T('hiking near Hofsgrund', 'wandert bei Hofsgrund') },
+	lena: { kind: 'person', lat: 48.046, lon: 7.648, name: T('Lena', 'Lena'), hash: 'e7', color: '#d9a21b', icon: '📟', where: T('at a winery in Ihringen', 'auf einem Weingut in Ihringen') },
+	jonas: { kind: 'person', lat: 47.902, lon: 8.122, name: T('Jonas', 'Jonas'), hash: '3f', color: '#2a9d8f', icon: '⛺', where: T('camping at the Titisee', 'zeltet am Titisee') },
+	sara: { kind: 'person', lat: 48.099, lon: 7.957, name: T('Sara', 'Sara'), hash: '9c', color: '#8a6fdf', icon: '⌨️', where: T('at home in Waldkirch', 'zu Hause in Waldkirch') },
+	net: { kind: 'cloud', lat: 48.148, lon: 8.215, name: T('Internet', 'Internet'), hash: '', icon: '☁️', where: T('a public TCP hub', 'ein öffentlicher TCP-Hub') },
+};
+const APPS = {
+	mc: { you: 'Meshy', mia: 'MeshCore Open', lena: 'T-Deck', jonas: T('MeshCore app', 'MeshCore-App'), sara: 'meshcore-tui' },
+	rn: { you: 'Retchat', mia: 'Driftline', lena: 'Sideband', jonas: 'MeshChat', sara: 'NomadNet' },
+};
+const LINKS = [
+	['you', 'uni'], ['you', 'neb'], ['you', 'sbg'], ['neb', 'sbg'], ['neb', 'uni'], ['uni', 'sbg'],
+	['neb', 'tun'], ['uni', 'tun'], ['sbg', 'ros'], ['sbg', 'sch'], ['sbg', 'kan'], ['uni', 'hoc'],
+	['ros', 'kan'], ['ros', 'sch'], ['ros', 'hoc'], ['ros', 'hwk'], ['sch', 'fel'], ['sch', 'bel'], ['sch', 'hwk'], ['sch', 'stf'],
+	['fel', 'tit'], ['fel', 'bel'], ['fel', 'hwk'], ['kan', 'hwk'], ['kan', 'hoc'], ['kan', 'sara'], ['hoc', 'sara'], ['hoc', 'kai'],
+	['kai', 'tun'], ['kai', 'lena'], ['tun', 'lena'], ['tun', 'stf'], ['bel', 'stf'], ['mia', 'sch'], ['mia', 'fel'],
+	['jonas', 'tit'], ['jonas', 'fel'], ['svc', 'uni'], ['svc', 'ros'], ['svc', 'hoc'],
+	['you', 'net', 'tcp'], ['jonas', 'net', 'tcp'], ['svc', 'net', 'tcp'],
+].map(([a, b, type]) => ({ a, b, type: type || 'lora', blocked: false }));
+for (const id in STATIONS) { const s = STATIONS[id]; [s.x, s.y] = P(s.lat, s.lon); s.off = false; }
+const dist = (a, b) => Math.hypot(STATIONS[a].x - STATIONS[b].x, STATIONS[a].y - STATIONS[b].y);
+const nm = (id) => tr(STATIONS[id].name);
+const nmL = (id, l) => STATIONS[id].name[l];
+const isPerson = (id) => STATIONS[id].kind === 'person';
+const present = (id) => mode === 'rn' || STATIONS[id].kind !== 'cloud';
+const linkOk = (l) => !l.blocked && (l.type !== 'tcp' || mode === 'rn');
+const nbrs = (id) => LINKS.filter((l) => (l.a === id || l.b === id) && linkOk(l)).map((l) => ({ id: l.a === id ? l.b : l.a, l })).filter((x) => present(x.id));
+const linkBetween = (a, b) => LINKS.find((l) => (l.a === a && l.b === b) || (l.a === b && l.b === a));
+const app = (id, m = mode) => tr(APPS[m][id]);
+const color = (id) => STATIONS[id].color || '#c9a24a';
+const hopsTxt = (n, l = lang) => (l === 'de' ? `${n} Hop${n === 1 ? '' : 's'}` : `${n} hop${n === 1 ? '' : 's'}`);
+const txTxt = (n, l = lang) => (l === 'de' ? `${n} Aussendung${n === 1 ? '' : 'en'}` : `${n} transmission${n === 1 ? '' : 's'}`);
+const subj = (id, l) => (id === 'you' ? (l === 'de' ? 'Du' : 'You') : nmL(id, l));
+const obj = (id, l) => (id === 'you' ? (l === 'de' ? 'dich' : 'you') : nmL(id, l));
+const poss = (id, l) => (id === 'you' ? (l === 'de' ? 'Dein' : 'Your') : (l === 'de' ? `${nmL(id, l)}s` : `${nmL(id, l)}'s`));
+const dat = (id, l) => (id === 'you' ? (l === 'de' ? 'dir' : 'you') : nmL(id, l));
+const sv = (id, l, en, de) => (id === 'you' ? (l === 'de' ? `Du ${de[1]}` : `You ${en[1]}`) : (l === 'de' ? `${nmL(id, l)} ${de[0]}` : `${nmL(id, l)} ${en[0]}`));
+const GENDER = { mia: 'f', lena: 'f', sara: 'f', jonas: 'm', you: 'y' };
+const pronAcc = (id, l) => ({ f: ['her', 'sie'], m: ['him', 'ihn'], y: ['you', 'dich'] }[GENDER[id]] || ['them', 'sie'])[l === 'de' ? 1 : 0];
+const pronPoss = (id, l) => ({ f: ['her', 'ihre'], m: ['his', 'seine'], y: ['your', 'deine'] }[GENDER[id]] || ['their', 'ihre'])[l === 'de' ? 1 : 0];
+const atRadio = (id, l) => (id === 'you' ? (l === 'de' ? 'Bei dir' : 'your radio') : (l === 'de' ? `Bei ${nmL(id, l)}` : nmL(id, l)));
+
+/* ================= state ================= */
+let mode = 'mc', speed = 1, gen = 0, selected = null, auto = false, showRanges = false;
+const timers = new Set();
+const flights = [];
+const ST = { mc: null, rn: null };
+const TOTALS = { mc: { dm: 0, dmTx: 0, grp: 0, grpTx: 0, tcp: 0 }, rn: { dm: 0, dmTx: 0, grp: 0, grpTx: 0, tcp: 0 } };
+let logItems = [];
+const AIR = 620, TCP_AIR = 220, SLOT = 150, DIRECT_DELAY = 90, RELAY = 140;
+
+function after(ms, fn) {
+	const g = gen;
+	const t = setTimeout(() => { timers.delete(t); if (g === gen) fn(); }, ms / speed);
+	timers.add(t);
+	return t;
+}
+function cancel(t) { if (t && timers.has(t)) { clearTimeout(t); timers.delete(t); } }
+function clearActivity() {
+	gen++;
+	for (const t of timers) clearTimeout(t);
+	timers.clear();
+	flights.length = 0;
+	for (const id of ['rings', 'fx', 'routes']) document.getElementById(id).replaceChildren();
+}
+
+/* ================= log & toasts ================= */
+function log(entry, o = {}) {
+	logItems.unshift({ ...entry, mode, t: Date.now() });
+	if (logItems.length > 250) logItems.length = 250;
+	if (!document.getElementById('logbox').hidden) renderLog();
+	if (o.toast) toast(entry, o.toast === true ? '' : o.toast);
+}
+function toast(entry, cls = '') {
+	const box = document.getElementById('toasts');
+	const d = document.createElement('div');
+	d.className = 'toast ' + cls;
+	d.textContent = tr(entry);
+	box.prepend(d);
+	while (box.children.length > 4) box.lastChild.remove();
+	setTimeout(() => d.classList.add('out'), 6500);
+	setTimeout(() => d.remove(), 7100);
+}
+function renderLog() {
+	const ul = document.getElementById('log');
+	ul.innerHTML = logItems.slice(0, 160).map((e) => `<li><span class="tag" style="background:${e.mode === 'mc' ? 'var(--mc)' : 'var(--rn)'}">${e.mode === 'mc' ? 'MC' : 'RN'}</span>${esc(tr(e))}</li>`).join('');
+}
+
+/* ================= drawing ================= */
+const els = { st: {}, links: new Map() };
+let stScale = 1;
+const TOWER = 'M-5,9 L-1.6,-7 L1.6,-7 L5,9 M-3.6,3 L3.6,3 M-2.6,-2 L2.6,-2 M0,-7 L0,-11';
+function buildStations() {
+	const gl = document.getElementById('links'), gs = document.getElementById('stations'), gr = document.getElementById('ranges');
+	for (const l of LINKS) {
+		const A = STATIONS[l.a], B = STATIONS[l.b];
+		const g = el('g', { class: 'link ' + l.type + (l.type === 'tcp' ? ' rn-only' : ''), tabindex: 0, role: 'button' }, gl);
+		let d;
+		if (l.type === 'tcp') {
+			const mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2 - 60;
+			d = `M${f1(A.x)},${f1(A.y)} Q${f1(mx)},${f1(my)} ${f1(B.x)},${f1(B.y)}`;
+		} else d = `M${f1(A.x)},${f1(A.y)} L${f1(B.x)},${f1(B.y)}`;
+		el('path', { class: 'vis', d, fill: 'none' }, g);
+		el('path', { class: 'hit', d, fill: 'none' }, g);
+		el('text', { class: 'cut', x: f1((A.x + B.x) / 2), y: f1((A.y + B.y) / 2 - (l.type === 'tcp' ? 30 : 0)) }, g).textContent = '⚡';
+		g.addEventListener('click', (e) => { if (dragMoved) return; e.stopPropagation(); toggleLink(l); });
+		g.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggleLink(l); });
+		els.links.set(l, g);
+	}
+	for (const id in STATIONS) {
+		const s = STATIONS[id];
+		const maxL = Math.max(0, ...LINKS.filter((l) => l.type === 'lora' && (l.a === id || l.b === id)).map((l) => dist(l.a, l.b)));
+		s.range = maxL;
+		if (maxL) el('circle', { cx: f1(s.x), cy: f1(s.y), r: f1(maxL) }, gr);
+		const g = el('g', { class: `st ${s.kind}${s.kind === 'cloud' ? ' rn-only' : ''}`, transform: `translate(${f1(s.x)},${f1(s.y)})`, tabindex: 0, role: 'button' }, gs);
+		const inner = el('g', {}, g);
+		el('ellipse', { cx: 0, cy: 17, rx: 15, ry: 5, fill: 'rgba(20,20,10,.28)' }, inner);
+		let body;
+		if (s.kind === 'infra') body = el('path', { class: 'base', d: 'M0,-19 L16.5,-9.5 L16.5,9.5 L0,19 L-16.5,9.5 L-16.5,-9.5Z' }, inner);
+		else if (s.kind === 'svc') body = el('rect', { class: 'base', x: -17, y: -17, width: 34, height: 34, rx: 6 }, inner);
+		else body = el('circle', { class: 'base', r: 18, ...(s.color ? { stroke: s.color } : {}) }, inner);
+		if (s.kind === 'infra') el('path', { d: TOWER, fill: 'none', stroke: '#3b3122', 'stroke-width': 1.8, 'stroke-linecap': 'round' }, inner);
+		else el('text', { class: 'icon', 'font-size': s.kind === 'svc' ? 18 : 17 }, inner).textContent = s.kind === 'svc' ? '🏠' : s.icon;
+		const chip = el('g', { class: 'chip', transform: 'translate(15,-16)' }, inner);
+		const chipR = el('rect', { x: -11, y: -8, width: 22, height: 15, rx: 4 }, chip);
+		const chipT = el('text', { y: 0 }, chip);
+		const banner = el('g', { class: 'banner', transform: 'translate(0,31)' }, inner);
+		const bR = el('rect', { x: -30, y: -8.5, width: 60, height: 17, rx: 8.5 }, banner);
+		const bT = el('text', {}, banner);
+		const zz = el('text', { class: 'zz', x: -17, y: -16, 'font-size': 13 }, inner);
+		g.addEventListener('click', (e) => { if (dragMoved) return; e.stopPropagation(); openMenu(id); });
+		g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openMenu(id); } });
+		els.st[id] = { g, inner, body, chip, chipR, chipT, banner, bR, bT, zz };
+	}
+}
+function renderStations() {
+	for (const id in STATIONS) {
+		const s = STATIONS[id], e = els.st[id];
+		e.g.classList.toggle('off', s.off);
+		e.g.classList.toggle('sel', selected === id);
+		e.inner.setAttribute('transform', `scale(${f1(stScale * 100) / 100})`);
+		let label = nm(id);
+		if (isPerson(id)) label += ' · ' + app(id);
+		e.bT.textContent = label;
+		const w = Math.max(30, label.length * 6.6 + 14);
+		e.bR.setAttribute('x', f1(-w / 2)); e.bR.setAttribute('width', f1(w));
+		const showLabel = !s.city || zoomPx() > 1.35 || selected === id;
+		e.banner.style.display = showLabel ? '' : 'none';
+		e.zz.textContent = s.off ? '🔌' : '';
+		let chip = '', chipCol = '#555';
+		if (mode === 'mc') {
+			chip = s.hash; chipCol = s.kind === 'infra' ? '#c0661c' : s.kind === 'svc' ? '#7a4fd0' : (s.color || '#555');
+		} else if (isTransport(id) && ST.rn) {
+			const n = Object.keys(ST.rn.paths[id]).filter((d) => rnValid(id, d)).length;
+			chip = n ? String(n) : ''; chipCol = '#2b6c5c';
+		}
+		e.chip.style.display = chip ? '' : 'none';
+		e.chipT.textContent = chip;
+		e.chipR.setAttribute('fill', chipCol);
+		e.g.setAttribute('aria-label', `${label}, ${roleName(id)}`);
+	}
+	for (const [l, g] of els.links) {
+		g.classList.toggle('blocked', l.blocked);
+		g.setAttribute('aria-label', `${nm(l.a)} – ${nm(l.b)}${l.blocked ? ' ⚡' : ''}`);
+	}
+	document.getElementById('ranges').style.display = showRanges ? '' : 'none';
+}
+function ping(id) {
+	const g = els.st[id].g;
+	g.classList.remove('ping'); void g.getBBox(); g.classList.add('ping');
+	setTimeout(() => g.classList.remove('ping'), 520);
+}
+
+/* ================= radio ================= */
+const KIND = {
+	txt: ['✉️', '#3d6fd8'], data: ['✉️', '#3d6fd8'], path: ['🧭', '#8a6fdf'], path2: ['🧭', '#8a6fdf'], prr: ['🧭', '#8a6fdf'],
+	ack: ['✓', '#2f9e5b'], proof: ['✓', '#2f9e5b'], grp: ['📣', '#e98a3a'], adv: ['📡', '#d9a21b'], ann: ['📣', '#d9a21b'],
+	pr: ['❓', '#1aa6b7'], login: ['🔑', '#8a6fdf'], post: ['📝', '#8a6fdf'], push: ['📬', '#8a6fdf'],
+};
+function curState() { return ST[mode]; }
+function radio(from, pkt, to) {
+	if (STATIONS[from].off) return;
+	const S = curState();
+	let list = nbrs(from);
+	if (to) list = list.filter((x) => x.id === to);
+	const lora = list.filter((x) => x.l.type === 'lora'), tcp = list.filter((x) => x.l.type === 'tcp');
+	const [label, col] = KIND[pkt.kind] || ['•', '#888'];
+	const act = pkt.act && S.acts[pkt.act];
+	if (lora.length || (!to && !tcp.length)) {
+		S.stats[from].tx++;
+		if (act) act.tx++;
+		ring(from, col);
+	}
+	if (tcp.length) { TOTALS[mode].tcp += tcp.length; if (act) act.tcp += tcp.length; }
+	ping(from);
+	for (const { id, l } of list) {
+		if (STATIONS[id].off) continue;
+		const g0 = gen;
+		token(from, id, l, label, col, () => {
+			if (g0 !== gen || STATIONS[id].off || l.blocked) return;
+			receive(id, { ...pkt, path: pkt.path ? [...pkt.path] : undefined }, from);
+		});
+	}
+}
+function receive(id, pkt, from) {
+	if (mode === 'mc') mcReceive(id, pkt, from); else rnReceive(id, pkt, from);
+}
+function ring(id, col) {
+	const s = STATIONS[id];
+	if (!s.range) return;
+	const c = el('circle', { cx: f1(s.x), cy: f1(s.y), r: 20, fill: 'none', stroke: col, 'stroke-width': 3 }, document.getElementById('rings'));
+	flights.push({ ring: c, r1: s.range, t0: performance.now(), dur: (reducedMotion ? 80 : AIR * 1.1) / speed });
+}
+function token(from, to, l, label, col, done) {
+	const g = el('g', {}, document.getElementById('fx'));
+	const trail = el('line', { stroke: col, 'stroke-width': 4, 'stroke-linecap': 'round', opacity: .55 }, g);
+	const head = el('g', {}, g);
+	el('circle', { r: 10, fill: '#fffdf4', stroke: col, 'stroke-width': 2.5 }, head);
+	el('text', { 'font-size': 11, 'font-weight': 700, fill: col }, head).textContent = label;
+	const A = STATIONS[from], B = STATIONS[to];
+	let ctrl = null;
+	if (l.type === 'tcp') ctrl = [(A.x + B.x) / 2, (A.y + B.y) / 2 - 60];
+	flights.push({ g, trail, head, A, B, ctrl, t0: performance.now(), dur: (reducedMotion ? 80 : (l.type === 'tcp' ? TCP_AIR : AIR)) / speed, done, l });
+	const lg = els.links.get(l);
+	if (lg) { lg.classList.add('lit'); setTimeout(() => lg.classList.remove('lit'), (l.type === 'tcp' ? TCP_AIR : AIR) / speed); }
+}
+function posAt(f, k) {
+	const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+	if (f.ctrl) {
+		const u = 1 - e;
+		return [u * u * f.A.x + 2 * u * e * f.ctrl[0] + e * e * f.B.x, u * u * f.A.y + 2 * u * e * f.ctrl[1] + e * e * f.B.y];
+	}
+	return [f.A.x + (f.B.x - f.A.x) * e, f.A.y + (f.B.y - f.A.y) * e];
+}
+function routeFlash(nodes, col) {
+	if (nodes.length < 2) return;
+	const g = document.getElementById('routes');
+	const d = 'M' + nodes.map((id) => `${f1(STATIONS[id].x)},${f1(STATIONS[id].y)}`).join('L');
+	const p1 = el('path', { d, fill: 'none', stroke: col, 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: .28 }, g);
+	const p2 = el('path', { d, fill: 'none', stroke: '#fff7d6', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-dasharray': '1 9', opacity: .9 }, g);
+	setTimeout(() => { p1.remove(); p2.remove(); }, 2600);
+}
+function tick(now) {
+	for (let i = flights.length - 1; i >= 0; i--) {
+		const f = flights[i];
+		const k = Math.min(1, (now - f.t0) / f.dur);
+		if (f.ring) {
+			f.ring.setAttribute('r', f1(20 + (f.r1 - 20) * k));
+			f.ring.setAttribute('opacity', f1((1 - k) * .9 * 100) / 100);
+			f.ring.setAttribute('stroke-width', f1(3 * stScale + 2 * (1 - k)));
+			if (k >= 1) { f.ring.remove(); flights.splice(i, 1); }
+			continue;
+		}
+		const [x, y] = posAt(f, k);
+		const [tx, ty] = posAt(f, Math.max(0, k - .2));
+		f.head.setAttribute('transform', `translate(${f1(x)},${f1(y)}) scale(${f1(stScale * 100) / 100})`);
+		f.trail.setAttribute('x1', f1(tx)); f.trail.setAttribute('y1', f1(ty)); f.trail.setAttribute('x2', f1(x)); f.trail.setAttribute('y2', f1(y));
+		f.trail.setAttribute('stroke-width', f1(4 * stScale));
+		if (k >= 1) { f.g.remove(); flights.splice(i, 1); f.done(); }
+	}
+	requestAnimationFrame(tick);
+}
+
+/* ================= actions bookkeeping ================= */
+function newAct(S, kind, from, to) {
+	const id = ++S.actSeq;
+	S.acts[id] = { id, kind, from, to, tx: 0, tcp: 0, done: false };
+	return id;
+}
+function finishAct(S, id, ok, delay = 2500) {
+	const a = S.acts[id];
+	if (!a || a.done) return;
+	a.done = true;
+	const m = S === ST.mc ? 'mc' : 'rn';
+	after(delay, () => {
+		if (!ok) { renderStats(); return; }
+		if (a.kind === 'dm') { TOTALS[m].dm++; TOTALS[m].dmTx += a.tx; }
+		if (a.kind === 'grp') { TOTALS[m].grp++; TOTALS[m].grpTx += a.tx; }
+		renderStats();
+	});
+}
+function pendingCount() {
+	const S = curState();
+	return Object.values(S.acts).filter((a) => !a.done && (a.kind === 'dm' || a.kind === 'grp')).length;
+}
+const MSGS = [
+	T('Pizza tonight? 🍕', 'Pizza heute Abend? 🍕'), T('Meet at the Schlossberg tower?', 'Treffen am Schlossbergturm?'), T('On my way 🚲', 'Bin unterwegs 🚲'),
+	T('Great view from up here 🏔️', 'Tolle Aussicht hier oben 🏔️'), T('Rain coming from the west ☔', 'Regen kommt von Westen ☔'), T('Battery at 40 % 🔋', 'Akku bei 40 % 🔋'),
+	T('Can you read me?', 'Kannst du mich lesen?'), T('Fog in the valley 🌫️', 'Nebel im Tal 🌫️'), T('Coffee at the market? ☕', 'Kaffee am Markt? ☕'),
+	T('Signal check from the hills 📶', 'Signaltest aus den Bergen 📶'), T('See you at 8!', 'Bis um 8!'), T('Bring the solar panel ☀️', 'Bring das Solarpanel mit ☀️'),
+];
+const GROUP_MSGS = [T('Meetup Saturday at the Rosskopf tower 🗼', 'Treffen Samstag am Roßkopfturm 🗼'), T('Who can check the Kandel repeater?', 'Wer kann nach dem Kandel-Repeater schauen?'), T('Storm warning for the high Black Forest ⛈️', 'Sturmwarnung für den Hochschwarzwald ⛈️'), T('Thanks for the new antenna! 📡', 'Danke für die neue Antenne! 📡')];
+let msgPick = 0;
+const nextText = (pool = MSGS) => pool[(msgPick++) % pool.length];
+
+/* ================= MeshCore ================= */
+const MC_TIMEOUT = 16000, MC_TRIES = 3;
+const CHANNEL = '#schwarzwald';
+function mcInit() {
+	const S = { seen: {}, uid: 0, msgSeq: 0, msgs: {}, acts: {}, actSeq: 0, echo: {}, contacts: {}, stats: {}, inbox: {}, room: { posts: [], members: {} } };
+	for (const id in STATIONS) { S.seen[id] = new Set(); S.stats[id] = { rx: 0, tx: 0, fwdF: 0, fwdD: 0, dup: 0 }; }
+	for (const a of PEOPLE) {
+		S.contacts[a] = {};
+		for (const b of PEOPLE) if (a !== b) S.contacts[a][b] = { path: null };
+		S.contacts[a].svc = { path: null };
+		S.inbox[a] = [];
+		S.room.members[a] = { seen: 0, active: false };
+	}
+	S.contacts.svc = {};
+	for (const a of PEOPLE) S.contacts.svc[a] = { path: null };
+	return S;
+}
+const isRep = (id) => STATIONS[id].kind === 'infra';
+const mcC = (a, b) => ST.mc.contacts[a] && ST.mc.contacts[a][b];
+const hexPath = (p) => (p && p.length ? p.map((id) => STATIONS[id].hash).join(' › ') : (lang === 'de' ? 'direkt' : 'direct'));
+function mcReceive(id, pkt, from) {
+	const S = ST.mc, st = S.stats[id];
+	st.rx++;
+	if (pkt.origin === id) S.echo[pkt.uid] = (S.echo[pkt.uid] || 0) + 1;
+	const seen = S.seen[id];
+	if (pkt.route === 'direct') {
+		if (pkt.path.length) {
+			if (isRep(id) && pkt.path[0] === id && !seen.has(pkt.uid)) {
+				seen.add(pkt.uid); pkt.path.shift(); st.fwdD++;
+				after(DIRECT_DELAY, () => radio(id, pkt));
+			}
+			return;
+		}
+		if (pkt.to === id && !seen.has(pkt.uid)) { seen.add(pkt.uid); mcDeliver(id, pkt); }
+		return;
+	}
+	if (seen.has(pkt.uid)) { st.dup++; return; }
+	seen.add(pkt.uid);
+	const forMe = pkt.to === id;
+	if (forMe) mcDeliver(id, pkt);
+	else if (pkt.kind === 'grp' && isPerson(id)) mcHearChannel(id, pkt);
+	else if (pkt.kind === 'adv') { const a = S.acts[pkt.act]; if (a) a.heard = (a.heard || 0) + 1; }
+	if (isRep(id) && !forMe && pkt.path.length < 63) {
+		const p2 = { ...pkt, path: [...pkt.path, id] };
+		st.fwdF++;
+		after(40 + Math.floor(Math.random() * 5) * SLOT, () => radio(id, p2));
+	}
+}
+function mcSendMsg(from, to, kind, text, o = {}) {
+	const S = ST.mc;
+	const m = { id: ++S.msgSeq, kind, from, to, text, tries: 0, done: false, maxTries: o.maxTries || MC_TRIES, postIdx: o.postIdx, act: o.act, quiet: o.quiet };
+	S.msgs[m.id] = m;
+	mcTry(m);
+	return m;
+}
+function mcTry(m) {
+	const S = ST.mc;
+	m.tries++;
+	const c = mcC(m.from, m.to);
+	let route = c && c.path && m.tries < m.maxTries ? 'direct' : 'flood';
+	if (m.maxTries === 1 && c && c.path) route = 'direct';
+	if (route === 'flood' && c && c.path && m.tries > 1) {
+		c.path = null;
+		log(T(`🌊 MeshCore: attempt ${m.tries}. ${poss(m.from, 'en')} app forgets the path to ${nmL(m.to, 'en')} and floods to find a new one.`,
+			`🌊 MeshCore: Versuch ${m.tries}. ${poss(m.from, 'de')} App vergisst den Pfad zu ${nmL(m.to, 'de')} und flutet, um einen neuen zu finden.`), { toast: m.quiet ? false : 'mc' });
+	} else if (m.tries > 1) {
+		log(T(`⌛ No ACK from ${obj(m.to, 'en')} yet. Attempt ${m.tries} of ${m.maxTries}${route === 'direct' ? ', again along ' + hexPath(c.path) : ', another flood'}.`,
+			`⌛ Noch kein ACK von ${dat(m.to, 'de')}. Versuch ${m.tries} von ${m.maxTries}${route === 'direct' ? ', wieder über ' + hexPath(c.path) : ', noch eine Flut'}.`));
+	}
+	const pkt = { uid: ++S.uid, kind: m.kind, from: m.from, to: m.to, origin: m.from, route, msgId: m.id, act: m.act, text: m.text, path: route === 'direct' ? [...c.path] : [], hops0: route === 'direct' ? c.path.length : 0 };
+	m.route = route;
+	if (m.tries === 1 && m.kind === 'txt') {
+		log(route === 'direct'
+			? T(`✉️ ${subj(m.from, 'en')} → ${nmL(m.to, 'en')}: “${m.text.en}”, directly along ${hexPath(pkt.path)}. Only those repeaters repeat it.`, `✉️ ${subj(m.from, 'de')} → ${nmL(m.to, 'de')}: „${m.text.de}“, direkt über ${hexPath(pkt.path)}. Nur diese Repeater wiederholen.`)
+			: T(`✉️ ${subj(m.from, 'en')} → ${nmL(m.to, 'en')}: “${m.text.en}”. No path yet, so it floods: every repeater repeats it once and adds its hash.`, `✉️ ${subj(m.from, 'de')} → ${nmL(m.to, 'de')}: „${m.text.de}“. Noch kein Pfad, also flutet es: Jeder Repeater wiederholt einmal und hängt seinen Hash an.`),
+		{ toast: m.quiet ? false : 'mc' });
+	}
+	S.seen[m.from].add(pkt.uid);
+	radio(m.from, pkt);
+	const wait = route === 'direct' ? (pkt.path.length + 1) * 2 * (AIR + DIRECT_DELAY + 220) + 3000 : MC_TIMEOUT;
+	m.timer = after(wait, () => { if (m.done) return; if (m.tries < m.maxTries) mcTry(m); else mcFail(m); });
+}
+function mcFail(m) {
+	const S = ST.mc;
+	m.done = true;
+	if (m.kind === 'push') {
+		log(T(`📭 ${sv(m.to, 'en', ['doesn\'t', 'don\'t'], [])} answer. The room server keeps the post as unseen for the next login.`, `📭 ${sv(m.to, 'de', [], ['antwortet', 'antwortest'])} nicht. Der Room-Server merkt sich den Beitrag als ungesehen für die nächste Anmeldung.`));
+		finishAct(S, m.act, false, 0);
+		return;
+	}
+	const off = STATIONS[m.to].off;
+	log(T(`✗ MeshCore: not delivered to ${obj(m.to, 'en')} after ${m.tries} attempts.${off ? ' The radio is off, and MeshCore keeps no mailbox for direct messages.' : ' No way through right now.'}`,
+		`✗ MeshCore: Nach ${m.tries} Versuchen nicht bei ${nmL(m.to, 'de')} angekommen.${off ? ' Das Funkgerät ist aus, und MeshCore hat keinen Briefkasten für Direktnachrichten.' : ' Gerade gibt es keinen Weg.'}`), { toast: 'bad' });
+	finishAct(S, m.act, false, 0);
+	renderMenu();
+}
+function mcAck(msgId) {
+	const S = ST.mc, m = S.msgs[msgId];
+	if (!m || m.done) return;
+	m.done = true; cancel(m.timer); ping(m.from);
+	if (m.kind === 'push') {
+		S.room.members[m.to].seen = Math.max(S.room.members[m.to].seen, m.postIdx + 1);
+		mcContinuePush(m.to);
+		return;
+	}
+	if (m.kind === 'txt') {
+		const a = S.acts[m.act];
+		after(2400, () => log(T(`✅ MeshCore: delivered to ${obj(m.to, 'en')} (${m.route === 'direct' ? 'direct' : 'by flood'}). ${txTxt(a.tx, 'en')} on air.`, `✅ MeshCore: bei ${dat(m.to, 'de')} angekommen (${m.route === 'direct' ? 'direkt' : 'per Flut'}). ${txTxt(a.tx, 'de')} in der Luft.`), { toast: 'ok' }));
+	}
+	if (m.kind === 'login') log(T(`🔑 ${nmL(m.from, 'en')} is logged in to the room server.`, `🔑 ${nmL(m.from, 'de')} ist beim Room-Server angemeldet.`));
+	finishAct(S, m.act, true);
+	renderMenu();
+}
+function mcDeliver(id, pkt) {
+	const S = ST.mc;
+	ping(id);
+	if (['txt', 'login', 'post', 'push'].includes(pkt.kind)) {
+		if (!mcC(id, pkt.from)) return;
+		const m = S.msgs[pkt.msgId];
+		if (m && !m.arrived) {
+			m.arrived = true;
+			const hops = pkt.route === 'flood' ? pkt.path.length : pkt.hops0;
+			if (pkt.kind === 'txt') {
+				S.inbox[id].push({ from: pkt.from, text: pkt.text });
+				log(pkt.route === 'flood'
+					? T(`🎯 Arrived at ${atRadio(id, 'en')} after ${hopsTxt(hops, 'en')}, carrying the path ${hexPath(pkt.path)}. It goes back with the ACK.`, `🎯 ${atRadio(id, 'de')} angekommen nach ${hopsTxt(hops, 'de')}, mit dem Pfad ${hexPath(pkt.path)}. Er geht mit dem ACK zurück.`)
+					: T(`🎯 Arrived at ${atRadio(id, 'en')} after ${hopsTxt(hops, 'en')}.`, `🎯 ${atRadio(id, 'de')} angekommen nach ${hopsTxt(hops, 'de')}.`));
+			} else if (pkt.kind === 'post') {
+				S.room.posts.push({ by: pkt.from, text: pkt.text });
+				S.room.members[pkt.from].seen = S.room.posts.length;
+				S.room.members[pkt.from].active = true;
+				log(T(`🗂️ The room server stores ${poss(pkt.from, 'en').toLowerCase() === 'your' ? 'your' : poss(pkt.from, 'en')} post and pushes it to everyone logged in.`, `🗂️ Der Room-Server speichert ${pkt.from === 'you' ? 'deinen' : `${nmL(pkt.from, 'de')}s`} Beitrag und schiebt ihn allen Angemeldeten zu.`), { toast: 'mc' });
+				after(1800, () => { for (const p of PEOPLE) if (p !== pkt.from && S.room.members[p].active) mcStartPush(p, false); });
+			} else if (pkt.kind === 'login') {
+				S.room.members[pkt.from].active = true;
+				after(2600, () => mcStartPush(pkt.from, true));
+			} else if (pkt.kind === 'push') {
+				const post = S.room.posts[m.postIdx];
+				S.inbox[id].push({ from: 'svc', by: post.by, text: post.text });
+				log(T(`📬 ${sv(id, 'en', ['gets', 'get'], [])} the room post “${post.text.en}”.`, `📬 ${sv(id, 'de', [], ['bekommt', 'bekommst'])} den Raum-Beitrag „${post.text.de}“.`), { toast: 'mc' });
+			}
+		}
+		if (pkt.route === 'flood') {
+			const p = { uid: ++S.uid, kind: 'path', from: id, to: pkt.from, origin: id, msgId: pkt.msgId, act: pkt.act, carried: [...pkt.path], route: 'flood', path: [] };
+			S.seen[id].add(p.uid);
+			after(150, () => radio(id, p));
+		} else {
+			const back = mcC(id, pkt.from).path;
+			const a = { uid: ++S.uid, kind: 'ack', from: id, to: pkt.from, origin: id, msgId: pkt.msgId, act: pkt.act, route: back ? 'direct' : 'flood', path: back ? [...back] : [] };
+			S.seen[id].add(a.uid);
+			after(150, () => radio(id, a));
+		}
+		return;
+	}
+	if (pkt.kind === 'path' || pkt.kind === 'path2') {
+		const c = mcC(id, pkt.from);
+		if (!c) return;
+		c.path = [...pkt.carried];
+		routeFlash([id, ...c.path, pkt.from], '#3d7dd8');
+		if (pkt.kind === 'path') {
+			log(T(`📒 ${id === 'svc' ? 'The room server' : poss(id, 'en') + ' radio'} stores the path ${hexPath(c.path)} for ${id === 'svc' || pkt.from !== 'svc' ? obj(pkt.from, 'en') : 'the room server'}.`, `📒 ${id === 'svc' ? 'Der Room-Server' : poss(id, 'de') + ' Funkgerät'} speichert den Pfad ${hexPath(c.path)} für ${pkt.from === 'svc' ? 'den Room-Server' : obj(pkt.from, 'de')}.`));
+			mcAck(pkt.msgId);
+			const p2 = { uid: ++S.uid, kind: 'path2', from: id, to: pkt.from, origin: id, act: pkt.act, carried: [...pkt.path], route: 'direct', path: [...c.path], hops0: c.path.length };
+			S.seen[id].add(p2.uid);
+			after(150, () => radio(id, p2));
+		}
+		renderMenu();
+		return;
+	}
+	if (pkt.kind === 'ack') mcAck(pkt.msgId);
+}
+function mcHearChannel(id, pkt) {
+	const S = ST.mc;
+	if (id === pkt.from) return;
+	S.inbox[id].push({ ch: true, from: pkt.from, text: pkt.text });
+	const a = S.acts[pkt.act];
+	if (a) a.readers = (a.readers || 0) + 1;
+}
+function mcStartPush(member, onLogin) {
+	const S = ST.mc;
+	if (STATIONS.svc.off) return;
+	const mem = S.room.members[member];
+	const unseen = S.room.posts.length - mem.seen;
+	if (onLogin) log(unseen
+		? T(`🗂️ ${unseen} unseen post${unseen === 1 ? '' : 's'} for ${obj(member, 'en')}: the room server pushes ${unseen === 1 ? 'it' : 'them'} over.`, `🗂️ ${unseen} ungesehene${unseen === 1 ? 'r Beitrag' : ' Beiträge'} für ${obj(member, 'de')}: Der Room-Server schiebt ${unseen === 1 ? 'ihn' : 'sie'} rüber.`)
+		: T(`🗂️ Nothing new in the room for ${obj(member, 'en')}.`, `🗂️ Für ${obj(member, 'de')} gibt es nichts Neues im Raum.`), { toast: 'mc' });
+	if (unseen > 0) mcContinuePush(member);
+}
+function mcContinuePush(member) {
+	const S = ST.mc, mem = S.room.members[member];
+	if (mem.seen >= S.room.posts.length) return;
+	const idx = Math.max(mem.seen, S.room.posts.length - 32);
+	const act = newAct(S, 'push', 'svc', member);
+	after(300, () => mcSendMsg('svc', member, 'push', null, { maxTries: 1, postIdx: idx, act }));
+}
+
+/* ================= Reticulum ================= */
+const isTransport = (id) => ['infra', 'svc', 'cloud'].includes(STATIONS[id].kind);
+const RN_PR_TIMEOUT = 15000;
+function rnInit() {
+	const S = { uid: 0, msgSeq: 0, msgs: {}, acts: {}, actSeq: 0, annSeq: 0, prSeq: 0, paths: {}, annSeen: {}, prSeen: {}, prFrom: {}, rev: {}, waits: [], stats: {}, inbox: {}, mail: {}, gotData: {}, uidMsg: {}, dropLogged: new Set() };
+	for (const id in STATIONS) { S.paths[id] = {}; S.annSeen[id] = new Set(); S.prSeen[id] = new Set(); S.prFrom[id] = {}; S.rev[id] = {}; S.stats[id] = { rx: 0, tx: 0, fwd: 0, dup: 0 }; S.gotData[id] = new Set(); }
+	for (const p of PEOPLE) { S.inbox[p] = []; S.mail[p] = []; }
+	return S;
+}
+function rnValid(n, dest) {
+	const S = ST.rn;
+	let cur = n;
+	for (let i = 0; i < 30 && cur !== dest; i++) {
+		if (cur !== n && !isTransport(cur)) return false;
+		if (cur !== n && STATIONS[cur].off) return false;
+		const p = S.paths[cur][dest];
+		if (!p) return false;
+		const l = linkBetween(cur, p.via);
+		if (!l || !linkOk(l) || !present(p.via)) return false;
+		if (STATIONS[p.via].off && p.via !== dest) return false;
+		cur = p.via;
+	}
+	return cur === dest;
+}
+function rnPrune() {
+	const S = ST.rn;
+	if (!S) return 0;
+	const dead = [];
+	for (const id in S.paths) for (const d in S.paths[id]) if (!rnValid(id, d)) dead.push([id, d]);
+	for (const [id, d] of dead) delete S.paths[id][d];
+	return dead.length;
+}
+function rnLearn(id, dest, via, hops) {
+	const S = ST.rn;
+	if (id === dest) return;
+	const cur = S.paths[id][dest];
+	if (!cur || hops <= cur.hops || !rnValid(id, dest)) S.paths[id][dest] = { via, hops };
+	for (const w of [...S.waits]) {
+		if (w.origin === id && w.dest === dest && rnValid(id, dest)) {
+			S.waits.splice(S.waits.indexOf(w), 1);
+			cancel(w.timer);
+			after(250, w.ok);
+		}
+	}
+}
+function rnChain(from, dest) {
+	const S = ST.rn, out = [from];
+	let cur = from;
+	for (let i = 0; i < 30 && cur !== dest; i++) { const p = S.paths[cur][dest]; if (!p) break; cur = p.via; out.push(cur); }
+	return out;
+}
+function rnAsk(origin, dest, act, ok, fail) {
+	const S = ST.rn;
+	if (rnValid(origin, dest)) { ok(); return; }
+	const prid = ++S.prSeq;
+	const w = { origin, dest, prid, ok };
+	S.waits.push(w);
+	w.timer = after(RN_PR_TIMEOUT, () => { const i = S.waits.indexOf(w); if (i >= 0) { S.waits.splice(i, 1); fail(); } });
+	S.prSeen[origin].add(prid);
+	radio(origin, { kind: 'pr', prid, dest, origin, act });
+}
+function rnAnnounce(id, act, quiet) {
+	const S = ST.rn;
+	const aid = ++S.annSeq;
+	S.annSeen[id].add(aid);
+	if (!quiet) log(T(`📣 Reticulum: ${subj(id, 'en')} announce${id === 'you' ? '' : 's'}: address, public key, signed. Every transport node passes it on once and notes where it came from.`, `📣 Reticulum: ${subj(id, 'de')} ${id === 'you' ? 'rufst' : 'ruft'} sich aus: Adresse, öffentlicher Schlüssel, unterschrieben. Jeder Transport-Knoten gibt das einmal weiter und merkt sich, woher es kam.`), { toast: 'rn' });
+	radio(id, { kind: 'ann', aid, dest: id, hops: 0, origin: id, act });
+}
+function rnReceive(id, pkt, from) {
+	const S = ST.rn, st = S.stats[id];
+	st.rx++;
+	if (pkt.kind === 'ann') {
+		if (S.annSeen[id].has(pkt.aid)) { st.dup++; return; }
+		S.annSeen[id].add(pkt.aid);
+		rnLearn(id, pkt.dest, from, pkt.hops + 1);
+		if (isTransport(id)) { st.fwd++; after(RELAY + Math.random() * 3 * SLOT, () => radio(id, { ...pkt, hops: pkt.hops + 1 })); }
+		renderStationsSoon();
+		return;
+	}
+	if (pkt.kind === 'pr') {
+		if (S.prSeen[id].has(pkt.prid)) { st.dup++; return; }
+		S.prSeen[id].add(pkt.prid);
+		S.prFrom[id][pkt.prid] = from;
+		if (id === pkt.dest) {
+			after(RELAY, () => radio(id, { kind: 'prr', prid: pkt.prid, dest: pkt.dest, origin: pkt.origin, hops: 0, act: pkt.act }, from));
+		} else if (isTransport(id) && rnValid(id, pkt.dest)) {
+			const a = S.acts[pkt.act];
+			if (a && !a.proxyLogged) { a.proxyLogged = true; log(T(`💡 ${nmL(id, 'en')} already knows the way to ${nmL(pkt.dest, 'en')} and answers the path request on its behalf.`, `💡 ${nmL(id, 'de')} kennt den Weg zu ${nmL(pkt.dest, 'de')} schon und beantwortet die Pfadanfrage stellvertretend.`)); }
+			after(RELAY, () => radio(id, { kind: 'prr', prid: pkt.prid, dest: pkt.dest, origin: pkt.origin, hops: S.paths[id][pkt.dest].hops, act: pkt.act }, from));
+		} else if (isTransport(id)) {
+			st.fwd++;
+			after(RELAY + Math.random() * 3 * SLOT, () => radio(id, pkt));
+		}
+		return;
+	}
+	if (pkt.kind === 'prr') {
+		rnLearn(id, pkt.dest, from, pkt.hops + 1);
+		renderStationsSoon();
+		if (id === pkt.origin) return;
+		const next = S.prFrom[id][pkt.prid];
+		if (next) { st.fwd++; after(RELAY, () => radio(id, { ...pkt, hops: pkt.hops + 1 }, next)); }
+		return;
+	}
+	if (pkt.kind === 'data') {
+		if (id === pkt.dest) {
+			const first = !S.gotData[id].has(pkt.uid);
+			S.gotData[id].add(pkt.uid);
+			if (first) rnDeliver(id, pkt);
+			after(RELAY, () => radio(id, { kind: 'proof', uid: pkt.uid, origin: pkt.origin, act: pkt.act }, from));
+			return;
+		}
+		if (!isTransport(id)) return;
+		const p = S.paths[id][pkt.dest];
+		const l = p && linkBetween(id, p.via);
+		if (p && l && linkOk(l) && present(p.via)) {
+			S.rev[id][pkt.uid] = from; st.fwd++;
+			after(RELAY, () => radio(id, pkt, p.via));
+		} else {
+			const key = pkt.act + ':' + id;
+			if (!S.dropLogged.has(key)) { S.dropLogged.add(key); log(T(`🚧 ${nmL(id, 'en')} has no way to ${nmL(pkt.dest, 'en')} in its table and drops the packet.`, `🚧 ${nmL(id, 'de')} hat keinen Weg zu ${nmL(pkt.dest, 'de')} in der Tabelle und verwirft das Paket.`)); }
+		}
+		return;
+	}
+	if (pkt.kind === 'proof') {
+		if (id === pkt.origin) { rnProof(pkt.uid); return; }
+		const prev = S.rev[id][pkt.uid];
+		if (prev) { st.fwd++; after(RELAY, () => radio(id, pkt, prev)); }
+	}
+}
+function rnSend(from, to, payload, o) {
+	const S = ST.rn;
+	const m = { id: ++S.msgSeq, from, to, payload, tries: 0, done: false, maxTries: o.maxTries || 2, act: o.act, onOk: o.onOk, onFail: o.onFail, quiet: o.quiet };
+	S.msgs[m.id] = m;
+	rnAttempt(m);
+	return m;
+}
+function rnAttempt(m) {
+	const S = ST.rn;
+	m.tries++;
+	if (m.tries > 1) {
+		delete S.paths[m.from][m.to];
+		log(T(`⌛ No proof from ${obj(m.to, 'en')}. ${poss(m.from, 'en')} app forgets the path and asks again.`, `⌛ Keine Bestätigung von ${dat(m.to, 'de')}. ${poss(m.from, 'de')} App vergisst den Pfad und fragt nochmal.`));
+	}
+	const known = rnValid(m.from, m.to);
+	if (!known && m.tries === 1 && !m.quiet) log(T(`❓ ${poss(m.from, 'en')} ${app(m.from, 'rn')} doesn't know a way to ${obj(m.to, 'en')} yet and sends a path request.`, `❓ ${poss(m.from, 'de')} ${app(m.from, 'rn')} kennt noch keinen Weg zu ${dat(m.to, 'de')} und schickt eine Pfadanfrage.`));
+	rnAsk(m.from, m.to, m.act, () => {
+		if (m.done) return;
+		const uid = ++S.uid;
+		S.uidMsg[uid] = m.id;
+		m.uid = uid;
+		const chain = rnChain(m.from, m.to);
+		m.hops = chain.length - 1;
+		routeFlash(chain, '#e98a3a');
+		const via = S.paths[m.from][m.to].via;
+		radio(m.from, { kind: 'data', uid, dest: m.to, origin: m.from, act: m.act, payload: m.payload }, via);
+		m.timer = after((m.hops * 2 + 2) * (AIR + RELAY + 120) + 3500, () => rnAttemptFailed(m));
+	}, () => rnAttemptFailed(m, 'nopath'));
+}
+function rnAttemptFailed(m, why) {
+	if (m.done) return;
+	if (m.tries < m.maxTries) { rnAttempt(m); return; }
+	m.done = true;
+	if (m.onFail) m.onFail(why);
+}
+function rnProof(uid) {
+	const S = ST.rn, m = S.msgs[S.uidMsg[uid]];
+	if (!m || m.done) return;
+	m.done = true; cancel(m.timer); ping(m.from);
+	if (m.onOk) m.onOk(m);
+}
+function rnDeliver(id, pkt) {
+	const S = ST.rn, p = pkt.payload;
+	ping(id);
+	if (p.type === 'msg' || p.type === 'mail') {
+		S.inbox[id].push({ from: p.from, text: p.text, viaBox: p.type === 'mail', grp: p.grp });
+		if (p.type === 'mail') log(T(`📬 ${sv(id, 'en', ['picks', 'pick'], [])} up “${p.text.en}” from the mailbox.`, `📬 ${sv(id, 'de', [], ['holt', 'holst'])} „${p.text.de}“ aus dem Briefkasten.`), { toast: 'rn' });
+		else if (p.grp) log(T(`👥 ${sv(id, 'en', ['gets', 'get'], [])} the group message from the club house.`, `👥 ${sv(id, 'de', [], ['bekommt', 'bekommst'])} die Gruppennachricht vom Vereinsheim.`));
+		else log(T(`🎯 Arrived at ${atRadio(id, 'en')}. Only ${obj(id, 'en')} can open it; a signed proof goes back the same way.`, `🎯 ${atRadio(id, 'de')} angekommen. Nur ${id === 'you' ? 'du kannst' : nmL(id, 'de') + ' kann'} es öffnen; eine unterschriebene Bestätigung geht denselben Weg zurück.`));
+	} else if (p.type === 'store') {
+		S.mail[p.for].push({ from: p.from, text: p.text });
+		log(T(`📥 The club house stores a message for ${obj(p.for, 'en')}, still encrypted for ${pronAcc(p.for, 'en')}.`, `📥 Das Vereinsheim legt eine Nachricht für ${obj(p.for, 'de')} ab, weiterhin für ${pronAcc(p.for, 'de')} verschlüsselt.`));
+	} else if (p.type === 'fetch') {
+		after(600, () => rnHandOver(p.from, true));
+	} else if (p.type === 'grp') {
+		after(600, () => rnFanOut(p.from, p.text, pkt.act));
+	}
+	renderMenu();
+}
+function rnHandOver(member, announce) {
+	const S = ST.rn;
+	const box = S.mail[member];
+	if (announce) log(box.length
+		? T(`📮 ${box.length} message${box.length === 1 ? '' : 's'} waiting for ${obj(member, 'en')}: the club house sends ${box.length === 1 ? 'it' : 'them'} over.`, `📮 ${box.length} Nachricht${box.length === 1 ? '' : 'en'} für ${obj(member, 'de')}: Das Vereinsheim schickt sie rüber.`)
+		: T(`📮 No mail for ${obj(member, 'en')}.`, `📮 Keine Post für ${obj(member, 'de')}.`), { toast: 'rn' });
+	if (!box.length) return;
+	const item = box[0];
+	const act = newAct(S, 'mail', 'svc', member);
+	rnSend('svc', member, { type: 'mail', from: item.from, text: item.text }, {
+		act, maxTries: 1, quiet: true,
+		onOk: () => { box.shift(); finishAct(S, act, true, 0); after(400, () => rnHandOver(member, false)); },
+		onFail: () => { finishAct(S, act, false, 0); log(T(`📭 ${sv(member, 'en', ['can\'t', 'can\'t'], [])} be reached. The mail stays in the box.`, `📭 ${sv(member, 'de', [], ['ist', 'bist'])} nicht erreichbar. Die Post bleibt im Kasten.`)); },
+	});
+}
+function rnFanOut(sender, text, act) {
+	const S = ST.rn;
+	const members = PEOPLE.filter((p) => p !== sender);
+	log(T(`👥 The group service in the club house sends one copy to each of the ${members.length} other members.`, `👥 Der Gruppendienst im Vereinsheim schickt jedem der ${members.length} anderen Mitglieder eine eigene Kopie.`), { toast: 'rn' });
+	let i = 0, okN = 0, boxN = 0;
+	const next = () => {
+		if (i >= members.length) {
+			log(T(`👥 Group message done: ${okN} delivered, ${boxN} kept in the mailbox. ${txTxt(S.acts[act].tx, 'en')} on air${S.acts[act].tcp ? `, ${S.acts[act].tcp} over the internet` : ''}.`, `👥 Gruppennachricht fertig: ${okN} zugestellt, ${boxN} im Briefkasten aufbewahrt. ${txTxt(S.acts[act].tx, 'de')} in der Luft${S.acts[act].tcp ? `, ${S.acts[act].tcp} übers Internet` : ''}.`), { toast: 'ok' });
+			finishAct(S, act, true, 0);
+			return;
+		}
+		const p = members[i++];
+		rnSend('svc', p, { type: 'msg', from: sender, text, grp: true }, {
+			act, maxTries: 1, quiet: true,
+			onOk: () => { okN++; after(300, next); },
+			onFail: () => { boxN++; S.mail[p].push({ from: sender, text }); after(300, next); },
+		});
+	};
+	next();
+}
+
+/* ================= user actions ================= */
+function actDM(from, to, quiet = false) {
+	if (STATIONS[from].off) return;
+	const text = nextText();
+	if (mode === 'mc') {
+		const S = ST.mc, act = newAct(S, 'dm', from, to);
+		mcSendMsg(from, to, 'txt', text, { act, quiet });
+		return;
+	}
+	const S = ST.rn, act = newAct(S, 'dm', from, to);
+	if (!quiet) log(T(`✉️ ${subj(from, 'en')} → ${nmL(to, 'en')}: “${text.en}”`, `✉️ ${subj(from, 'de')} → ${nmL(to, 'de')}: „${text.de}“`), { toast: 'rn' });
+	rnSend(from, to, { type: 'msg', from, text }, {
+		act, maxTries: 2, quiet,
+		onOk: (m) => {
+			after(200, () => log(T(`✅ Reticulum: ✓✓ delivered to ${obj(to, 'en')} over ${hopsTxt(m.hops, 'en')}. ${txTxt(S.acts[act].tx, 'en')} on air${S.acts[act].tcp ? `, ${S.acts[act].tcp} over the internet` : ''}.`, `✅ Reticulum: ✓✓ bei ${dat(to, 'de')} zugestellt über ${hopsTxt(m.hops, 'de')}. ${txTxt(S.acts[act].tx, 'de')} in der Luft${S.acts[act].tcp ? `, ${S.acts[act].tcp} übers Internet` : ''}.`), { toast: 'ok' }));
+			finishAct(S, act, true, 0);
+		},
+		onFail: () => {
+			if (from === 'svc' || STATIONS.svc.off) {
+				log(T(`✗ Reticulum: ${sv(to, 'en', ['can\'t', 'can\'t'], [])} be reached, and the mailbox is off. ${app(from, 'rn')} keeps the message.`, `✗ Reticulum: ${sv(to, 'de', [], ['ist', 'bist'])} nicht erreichbar, und der Briefkasten ist aus. ${app(from, 'rn')} behält die Nachricht.`), { toast: 'bad' });
+				finishAct(S, act, false, 0);
+				return;
+			}
+			log(T(`📮 Plan B: ${poss(from, 'en')} ${app(from, 'rn')} hands the message to the propagation node in the club house.`, `📮 Plan B: ${poss(from, 'de')} ${app(from, 'rn')} gibt die Nachricht beim Propagation-Knoten im Vereinsheim ab.`), { toast: 'rn' });
+			rnSend(from, 'svc', { type: 'store', for: to, from, text }, {
+				act, maxTries: 2, quiet: true,
+				onOk: () => {
+					log(T(`✓ Stored for ${obj(to, 'en')}: one tick. ${sv(to, 'en', ['picks', 'pick'], [])} it up when ${pronPoss(to, 'en')} app checks the mailbox.`, `✓ Für ${obj(to, 'de')} abgelegt: ein Haken. ${sv(to, 'de', [], ['holt', 'holst'])} es ab, sobald ${pronPoss(to, 'de')} App im Briefkasten nachschaut.`), { toast: 'ok' });
+					finishAct(S, act, false, 0);
+				},
+				onFail: () => { log(T('✗ The mailbox can\'t be reached either. The app keeps the message for later.', '✗ Auch der Briefkasten ist nicht erreichbar. Die App behält die Nachricht für später.'), { toast: 'bad' }); finishAct(S, act, false, 0); },
+			});
+		},
+	});
+}
+function actGroup(from, quiet = false) {
+	if (STATIONS[from].off) return;
+	const text = nextText(GROUP_MSGS);
+	if (mode === 'mc') {
+		const S = ST.mc, act = newAct(S, 'grp', from);
+		const pkt = { uid: ++S.uid, kind: 'grp', from, origin: from, route: 'flood', text, path: [], act };
+		log(T(`📣 MeshCore: ${subj(from, 'en')} → ${CHANNEL}: “${text.en}”. One flood through every repeater, no ACK; everyone with the channel key reads along.`, `📣 MeshCore: ${subj(from, 'de')} → ${CHANNEL}: „${text.de}“. Eine Flut durch alle Repeater, kein ACK; jeder mit dem Kanalschlüssel liest mit.`), { toast: quiet ? false : 'mc' });
+		S.seen[from].add(pkt.uid);
+		radio(from, pkt);
+		after(9000, () => {
+			const a = S.acts[act];
+			log(T(`📊 ${CHANNEL}: ${a.readers || 0} of ${PEOPLE.length - 1} read it, ${txTxt(a.tx, 'en')} on air. ${poss(from, 'en')} radio heard it repeated ${S.echo[pkt.uid] || 0}×: the only sign it went out.`, `📊 ${CHANNEL}: ${a.readers || 0} von ${PEOPLE.length - 1} haben es gelesen, ${txTxt(a.tx, 'de')} in der Luft. ${poss(from, 'de')} Funkgerät hat es ${S.echo[pkt.uid] || 0}× wiederholt gehört: das einzige Zeichen, dass es rausging.`), { toast: 'ok' });
+			finishAct(S, act, true, 0);
+		});
+		return;
+	}
+	const S = ST.rn, act = newAct(S, 'grp', from);
+	log(T(`👥 Reticulum: ${subj(from, 'en')} → group “kulupulipu”: “${text.en}”. It goes to the group service in the club house, which forwards it to each member.`, `👥 Reticulum: ${subj(from, 'de')} → Gruppe „kulupulipu“: „${text.de}“. Es geht an den Gruppendienst im Vereinsheim, der es an jedes Mitglied weitergibt.`), { toast: quiet ? false : 'rn' });
+	rnSend(from, 'svc', { type: 'grp', from, text }, {
+		act, maxTries: 2, quiet: true,
+		onOk: () => {},
+		onFail: () => { log(T('✗ The group service can\'t be reached.', '✗ Der Gruppendienst ist nicht erreichbar.'), { toast: 'bad' }); finishAct(S, act, false, 0); },
+	});
+}
+function actAnnounce(id) {
+	if (STATIONS[id].off) return;
+	if (mode === 'mc') {
+		const S = ST.mc, act = newAct(S, 'adv', id);
+		const pkt = { uid: ++S.uid, kind: 'adv', from: id, origin: id, route: 'flood', path: [], act };
+		log(T(`📡 MeshCore: ${subj(id, 'en')} send${id === 'you' ? '' : 's'} a flood advert: name, position and public key, signed.`, `📡 MeshCore: ${subj(id, 'de')} ${id === 'you' ? 'schickst' : 'schickt'} ein Flut-Advert: Name, Position und öffentlicher Schlüssel, unterschrieben.`), { toast: 'mc' });
+		S.seen[id].add(pkt.uid);
+		radio(id, pkt);
+		after(9000, () => { const a = S.acts[act]; log(T(`📇 The advert reached ${a.heard || 0} radios with ${txTxt(a.tx, 'en')}.`, `📇 Das Advert hat ${a.heard || 0} Funkgeräte erreicht, mit ${txTxt(a.tx, 'de')}.`), { toast: 'ok' }); finishAct(S, act, false, 0); });
+		return;
+	}
+	const S = ST.rn, act = newAct(S, 'ann', id);
+	rnAnnounce(id, act);
+	after(9000, () => {
+		const known = Object.keys(STATIONS).filter((x) => x !== id && S.paths[x][id] && rnValid(x, id)).length;
+		log(T(`🗺️ ${known} devices now know the next step towards ${obj(id, 'en')}, none the whole route. (${txTxt(S.acts[act].tx, 'en')}.)`, `🗺️ ${known} Geräte kennen jetzt den nächsten Schritt in Richtung ${obj(id, 'de')}, keines den ganzen Weg. (${txTxt(S.acts[act].tx, 'de')}.)`), { toast: 'ok' });
+		finishAct(S, act, false, 0);
+		renderStations();
+	});
+}
+function actRoomPost(id) {
+	if (mode !== 'mc' || STATIONS[id].off) return;
+	const S = ST.mc, act = newAct(S, 'post', id, 'svc');
+	const text = nextText(GROUP_MSGS);
+	log(T(`📝 ${subj(id, 'en')} post${id === 'you' ? '' : 's'} “${text.en}” to the room server.`, `📝 ${subj(id, 'de')} ${id === 'you' ? 'schreibst' : 'schreibt'} „${text.de}“ in den Room-Server.`), { toast: 'mc' });
+	mcSendMsg(id, 'svc', 'post', text, { act });
+}
+function actRoomLogin(id) {
+	if (mode !== 'mc' || STATIONS[id].off) return;
+	const S = ST.mc, act = newAct(S, 'login', id, 'svc');
+	log(T(`🔑 ${poss(id, 'en')} app logs in to the room server (password “hello”) and asks for unseen posts.`, `🔑 ${poss(id, 'de')} App meldet sich beim Room-Server an (Passwort „hello“) und fragt nach ungesehenen Beiträgen.`), { toast: 'mc' });
+	mcSendMsg(id, 'svc', 'login', null, { act });
+}
+function actSync(id) {
+	if (mode !== 'rn' || STATIONS[id].off) return;
+	const S = ST.rn, act = newAct(S, 'sync', id, 'svc');
+	log(T(`📥 ${poss(id, 'en')} ${app(id, 'rn')} asks the propagation node for mail.`, `📥 ${poss(id, 'de')} ${app(id, 'rn')} fragt beim Propagation-Knoten nach Post.`), { toast: 'rn' });
+	rnSend(id, 'svc', { type: 'fetch', from: id }, { act, maxTries: 2, quiet: true, onOk: () => finishAct(S, act, false, 0), onFail: () => { log(T('📭 The mailbox can\'t be reached right now.', '📭 Der Briefkasten ist gerade nicht erreichbar.'), { toast: 'bad' }); finishAct(S, act, false, 0); } });
+}
+function toggleStation(id) {
+	const s = STATIONS[id];
+	s.off = !s.off;
+	const l = { en: null, de: null };
+	if (isPerson(id)) {
+		l.en = s.off ? `📴 ${poss(id, 'en')} radio is off.` : `📶 ${poss(id, 'en')} radio is back on.`;
+		l.de = s.off ? `📴 ${poss(id, 'de')} Funkgerät ist aus.` : `📶 ${poss(id, 'de')} Funkgerät ist wieder an.`;
+		if (!s.off) {
+			ST.mc.room.members[id].active = false;
+			if (mode === 'rn' && ST.rn.mail[id].length) after(1500, () => {
+				log(T(`⏰ ${poss(id, 'en')} ${app(id, 'rn')} checks the mailbox right after switching on.`, `⏰ ${poss(id, 'de')} ${app(id, 'rn')} schaut gleich nach dem Einschalten im Briefkasten nach.`));
+				actSync(id);
+			});
+		}
+	} else {
+		l.en = s.off ? `🔌 ${nmL(id, 'en')} is switched off. Nobody tells the others.` : `🔌 ${nmL(id, 'en')} is back on.`;
+		l.de = s.off ? `🔌 ${nmL(id, 'de')} ist ausgeschaltet. Den anderen sagt das niemand.` : `🔌 ${nmL(id, 'de')} ist wieder an.`;
+	}
+	log(l, { toast: s.off ? 'bad' : 'ok' });
+	if (mode === 'rn') rnPrune();
+	renderStations(); renderMenu();
+}
+function toggleLink(l) {
+	l.blocked = !l.blocked;
+	log(l.blocked
+		? T(`⚡ ${nmL(l.a, 'en')} – ${nmL(l.b, 'en')} is blocked (interference, a hill, a dead cable).`, `⚡ ${nmL(l.a, 'de')} – ${nmL(l.b, 'de')} ist blockiert (Störung, ein Hügel, ein totes Kabel).`)
+		: T(`📶 ${nmL(l.a, 'en')} – ${nmL(l.b, 'en')} works again.`, `📶 ${nmL(l.a, 'de')} – ${nmL(l.b, 'de')} funktioniert wieder.`), { toast: l.blocked ? 'bad' : 'ok' });
+	if (mode === 'rn') rnPrune();
+	renderStations();
+}
+
+/* ================= modes ================= */
+function roleName(id, m = mode) {
+	const k = STATIONS[id].kind;
+	if (m === 'mc') return tr({ infra: T('MeshCore repeater', 'MeshCore-Repeater'), svc: T('room server', 'Room-Server'), person: T('companion radio', 'Companion-Funkgerät'), cloud: T('not used by MeshCore', 'von MeshCore nicht genutzt') }[k]);
+	return tr({ infra: T('Reticulum transport node (rnsd)', 'Reticulum-Transport-Knoten (rnsd)'), svc: T('propagation node + group service', 'Propagation-Knoten + Gruppendienst'), person: T('Reticulum endpoint', 'Reticulum-Endpunkt'), cloud: T('TCP hub on the internet', 'TCP-Hub im Internet') }[k]);
+}
+function setMode(m, silent) {
+	if (m === mode && !silent) return;
+	for (const S of [ST.mc, ST.rn]) if (S) for (const a of Object.values(S.acts)) a.done = true;
+	clearActivity();
+	for (const S of [ST.mc, ST.rn]) if (S) for (const x of Object.values(S.msgs)) x.done = true;
+	ST.rn.waits = [];
+	mode = m;
+	const svg = document.getElementById('map');
+	svg.classList.toggle('mode-mc', m === 'mc'); svg.classList.toggle('mode-rn', m === 'rn');
+	for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
+	if (m === 'rn') rnPrune();
+	if (selected && !present(selected)) closeMenu();
+	if (!silent) toast(m === 'mc'
+		? T('📡 MeshCore: the towers are repeaters now. First messages flood, then paths ride in the packets.', '📡 MeshCore: Die Türme sind jetzt Repeater. Erste Nachrichten fluten, danach reisen Pfade in den Paketen mit.')
+		: T('🕸️ Reticulum: the same towers run rnsd as transport nodes. Each knows only the next step; the internet joins in.', '🕸️ Reticulum: Dieselben Türme laufen jetzt mit rnsd als Transport-Knoten. Jeder kennt nur den nächsten Schritt; das Internet macht mit.'), m);
+	renderStations(); renderMenu(); renderStats();
+}
+
+/* ================= menu ================= */
+function openMenu(id) { selected = id; renderStations(); renderMenu(true); }
+function closeMenu() { selected = null; document.getElementById('menu').hidden = true; renderStations(); }
+function renderMenu(fresh) {
+	const box = document.getElementById('menu');
+	if (!selected) { box.hidden = true; return; }
+	const id = selected, s = STATIONS[id], de = lang === 'de';
+	let h = `<button type="button" class="close" data-a="close" aria-label="close">✕</button>`;
+	const icon = s.kind === 'infra' ? '🗼' : s.kind === 'svc' ? '🏠' : s.icon;
+	h += `<h2>${icon} ${esc(nm(id))}${mode === 'mc' && s.hash ? ` <span class="hx">${s.hash}</span>` : ''}</h2>`;
+	h += `<div class="role">${esc(roleName(id))}${isPerson(id) ? ' · ' + esc(app(id)) : ''} · ${esc(tr(s.where))}</div>`;
+	if (isPerson(id)) {
+		if (!s.off) {
+			h += `<h3>${de ? 'Nachricht an' : 'Message to'}</h3><div class="row">`;
+			for (const p of PEOPLE) if (p !== id) h += `<button type="button" class="act" data-a="dm" data-to="${p}"><span class="dot" style="background:${color(p)}"></span>${esc(nm(p))}${STATIONS[p].off ? ' 📴' : ''}</button>`;
+			h += '</div><h3>' + (de ? 'Mehr' : 'More') + '</h3><div class="row">';
+			h += `<button type="button" class="act" data-a="grp">${mode === 'mc' ? `📣 ${CHANNEL}` : (de ? '👥 an die Gruppe' : '👥 to the group')}</button>`;
+			h += `<button type="button" class="act" data-a="ann">📡 ${mode === 'mc' ? 'Advert' : 'Announce'}</button>`;
+			if (mode === 'mc') {
+				h += `<button type="button" class="act" data-a="post">📝 ${de ? 'in den Raum schreiben' : 'post to the room'}</button>`;
+				h += `<button type="button" class="act" data-a="login">🔑 ${de ? 'beim Raum anmelden' : 'log in to the room'}</button>`;
+			} else {
+				h += `<button type="button" class="act" data-a="sync">📥 ${de ? 'Briefkasten abfragen' : 'check the mailbox'}</button>`;
+			}
+			h += '</div>';
+		}
+		h += `<div class="row" style="margin-top:.45rem"><button type="button" class="act" data-a="power">${s.off ? (de ? '📶 Einschalten' : '📶 Switch on') : (de ? '📴 Ausschalten' : '📴 Switch off')}</button></div>`;
+		h += `<h3>🔎 ${de ? 'Blick in den Kopf' : 'Look inside'}</h3>`;
+		if (mode === 'mc') {
+			const rows = PEOPLE.filter((p) => p !== id).concat('svc').map((p) => {
+				const c = mcC(id, p);
+				return `<tr><td class="k">${esc(nm(p))}</td><td>${c && c.path ? `<span class="hx">${esc(hexPath(c.path))}</span> ${hopsTxt(c.path.length)}` : `🌊 ${de ? 'kein Pfad: Flut' : 'no path: flood'}`}</td></tr>`;
+			}).join('');
+			h += `<table>${rows}</table><p class="note">${de ? 'Companion: wiederholt nie für andere. Pfade sind Listen von 1-Byte-Hashes.' : 'Companion: never repeats for others. Paths are lists of 1-byte hashes.'}</p>`;
+		} else {
+			const S = ST.rn;
+			const rows = PEOPLE.filter((p) => p !== id).concat('svc').map((p) => {
+				const v = rnValid(id, p) && S.paths[id][p];
+				return `<tr><td class="k">${esc(nm(p))}</td><td>${v ? `→ ${esc(nm(v.via))} · ${hopsTxt(v.hops)}` : (de ? '— unbekannt' : '— unknown')}</td></tr>`;
+			}).join('');
+			h += `<table>${rows}</table><p class="note">${de ? 'Endpunkt: kennt pro Ziel nur den ersten Schritt. Leitet nichts für andere weiter.' : 'Endpoint: knows only the first step per destination. Passes nothing on for others.'}${S.mail[id].length ? ` 📮 ${S.mail[id].length} ${de ? 'im Briefkasten' : 'in the mailbox'}` : ''}</p>`;
+		}
+		const inbox = ST[mode].inbox[id].slice(-4).reverse();
+		if (inbox.length) h += inbox.map((m) => `<div class="chat"><b style="color:${color(m.from === 'svc' ? m.by : m.from)}">${m.ch ? CHANNEL + ' · ' : m.grp ? '👥 ' : m.viaBox ? '📮 ' : ''}${esc(nm(m.from === 'svc' ? m.by : m.from))}</b> ${esc(tr(m.text))}</div>`).join('');
+	} else if (s.kind === 'cloud') {
+		h += `<p class="note">${de ? 'Reticulum kann jedes Medium nutzen. Dein Laptop, Jonas auf dem Campingplatz und das Vereinsheim sind zusätzlich übers Internet verbunden (TCP). Pakete darüber kosten keine Funkzeit.' : 'Reticulum can use any medium. Your laptop, Jonas at the campsite and the club house are also connected over the internet (TCP). Packets there cost no air time.'}</p>`;
+		h += `<div class="row"><button type="button" class="act" data-a="power">${s.off ? (de ? '📶 Einschalten' : '📶 Switch on') : (de ? '🔌 Ausschalten' : '🔌 Switch off')}</button></div>`;
+		h += rnTable(id);
+	} else {
+		h += `<div class="row"><button type="button" class="act" data-a="power">${s.off ? (de ? '🔌 Einschalten' : '🔌 Switch on') : (de ? '🔌 Ausschalten' : '🔌 Switch off')}</button></div>`;
+		h += `<h3>🔎 ${de ? 'Blick in den Kopf' : 'Look inside'}</h3>`;
+		if (mode === 'mc') {
+			const st = ST.mc.stats[id];
+			if (s.kind === 'svc') {
+				const room = ST.mc.room;
+				h += `<p class="note">${de ? 'Room-Server: ein schwarzes Brett. Wiederholt nicht, hebt Beiträge auf und schiebt Angemeldeten bis zu 32 ungesehene zu.' : 'Room server: a notice board. Doesn\'t repeat, keeps posts and pushes up to 32 unseen ones to members who log in.'}</p>`;
+				h += `<table>${PEOPLE.map((p) => { const u = room.posts.length - room.members[p].seen; return `<tr><td class="k">${esc(nm(p))}</td><td>${room.members[p].active ? (de ? 'angemeldet' : 'logged in') : (de ? 'nicht angemeldet' : 'not logged in')}${u ? ` · ${u} ${de ? 'ungesehen' : 'unseen'}` : ''}</td></tr>`; }).join('')}</table>`;
+				h += room.posts.slice(-3).reverse().map((p) => `<div class="chat"><b style="color:${color(p.by)}">${esc(nm(p.by))}</b> ${esc(tr(p.text))}</div>`).join('');
+			} else {
+				h += `<table><tr><td class="k">${de ? 'Gehört' : 'Heard'}</td><td>${st.rx}</td></tr><tr><td class="k">${de ? 'Flut wiederholt' : 'Flood repeats'}</td><td>${st.fwdF}</td></tr><tr><td class="k">${de ? 'Direkt wiederholt' : 'Direct repeats'}</td><td>${st.fwdD}</td></tr><tr><td class="k">${de ? 'Doppelte verworfen' : 'Duplicates dropped'}</td><td>${st.dup}</td></tr><tr><td class="k">${de ? 'Nachbarn' : 'Neighbours'}</td><td>${nbrs(id).map((x) => esc(nm(x.id))).join(', ')}</td></tr></table>`;
+				h += `<p class="note">${de ? `Wiederholt jede Flut einmal und hängt ${s.hash} an den Pfad. Direkte Pakete nur, wenn ${s.hash} vorne steht. Keine Routing-Tabelle.` : `Repeats every flood once and appends ${s.hash} to the path. Direct packets only if ${s.hash} is first. No routing table.`}</p>`;
+			}
+		} else {
+			if (s.kind === 'svc') {
+				const S = ST.rn;
+				h += `<p class="note">${de ? 'Propagation-Knoten: hebt verschlüsselte Nachrichten auf, bis der Empfänger nachfragt. Dazu der Gruppendienst „kulupulipu“, der Gruppennachrichten an jedes Mitglied einzeln schickt.' : 'Propagation node: keeps encrypted messages until the recipient asks. Plus the group service “kulupulipu”, which sends group messages to every member one by one.'}</p>`;
+				h += `<table>${PEOPLE.map((p) => `<tr><td class="k">📮 ${esc(nm(p))}</td><td>${S.mail[p].length}</td></tr>`).join('')}</table>`;
+			}
+			h += rnTable(id);
+		}
+	}
+	box.innerHTML = h;
+	box.hidden = false;
+	for (const b of box.querySelectorAll('[data-a]')) b.addEventListener('click', (e) => { e.stopPropagation(); menuAction(b.dataset.a, b.dataset.to); });
+	placeMenu(fresh);
+}
+function rnTable(id) {
+	const S = ST.rn, de = lang === 'de';
+	const rows = Object.keys(S.paths[id]).filter((d) => rnValid(id, d)).map((d) => `<tr><td class="k">${esc(nm(d))}</td><td>→ ${esc(nm(S.paths[id][d].via))} · ${hopsTxt(S.paths[id][d].hops)}</td></tr>`).join('');
+	const st = S.stats[id];
+	return `<h3>${de ? 'Pfad-Tabelle' : 'Path table'}</h3>` + (rows ? `<table>${rows}</table>` : `<p class="note">${de ? 'Leer. Noch hat niemand sich angekündigt oder nach einem Weg gefragt.' : 'Empty. Nobody has announced or asked for a way yet.'}</p>`) +
+		`<p class="note">${de ? `Nur der nächste Schritt pro Ziel, nie der ganze Weg. Weitergegeben: ${st.fwd}, Doppelte: ${st.dup}.` : `Only the next step per destination, never the whole way. Passed on: ${st.fwd}, duplicates: ${st.dup}.`}</p>`;
+}
+function menuAction(a, to) {
+	const id = selected;
+	if (a === 'close') return closeMenu();
+	if (a === 'dm') actDM(id, to);
+	else if (a === 'grp') actGroup(id);
+	else if (a === 'ann') actAnnounce(id);
+	else if (a === 'post') actRoomPost(id);
+	else if (a === 'login') actRoomLogin(id);
+	else if (a === 'sync') actSync(id);
+	else if (a === 'power') toggleStation(id);
+	renderMenu();
+}
+let menuTimer = null;
+function renderMenuSoon() { if (menuTimer) return; menuTimer = setTimeout(() => { menuTimer = null; if (selected) renderMenu(); }, 400); }
+let stTimer = null;
+function renderStationsSoon() { if (stTimer) return; stTimer = setTimeout(() => { stTimer = null; renderStations(); if (selected) renderMenuSoon(); }, 300); }
+function placeMenu() {
+	const box = document.getElementById('menu');
+	if (!selected || box.hidden) return;
+	const [sx, sy] = toScreen(STATIONS[selected].x, STATIONS[selected].y);
+	const w = box.offsetWidth, h = box.offsetHeight, W = window.innerWidth, H = window.innerHeight;
+	let x = sx + 34, y = sy - 40;
+	if (x + w > W - 8) x = sx - 34 - w;
+	if (x < 8) x = Math.max(8, Math.min(W - w - 8, sx - w / 2));
+	y = Math.max(8, Math.min(H - h - 8, y));
+	box.style.left = x + 'px'; box.style.top = y + 'px';
+}
+
+/* ================= stats HUD ================= */
+function renderStats() {
+	const de = lang === 'de';
+	const part = (m, name, col) => {
+		const t = TOTALS[m];
+		const dm = t.dm ? fmt(t.dmTx / t.dm) : '–';
+		const gr = t.grp ? fmt(t.grpTx / t.grp) : '–';
+		return `<div class="m${mode === m ? ' cur' : ''}"><span class="dotm" style="background:${col}"></span>${name}<i>${de ? '⌀ Direkt' : '⌀ direct'}</i><b>${dm}</b><i>${de ? '⌀ Gruppe' : '⌀ group'}</i><b>${gr}</b>${m === 'rn' && t.tcp ? `<i>+ ${t.tcp} TCP</i>` : ''}</div>`;
+	};
+	document.getElementById('stats').innerHTML = part('mc', 'MeshCore', 'var(--mc)') + part('rn', 'Reticulum', 'var(--rn)') + `<i style="color:var(--hud-dim);font-style:normal">${de ? 'Funk-Aussendungen pro Nachricht' : 'radio transmissions per message'}</i>`;
+}
+
+/* ================= view: pan & zoom ================= */
+const svg = document.getElementById('map');
+let view = { x: 0, y: 0, w: MW, h: MH };
+let dragMoved = false;
+function svgSize() { const r = svg.getBoundingClientRect(); return [r.width || window.innerWidth, r.height || window.innerHeight]; }
+function zoomPx() { const [W, H] = svgSize(); return Math.min(W / view.w, H / view.h); }
+function applyView() {
+	const [W, H] = svgSize();
+	const s = Math.min(W / view.w, H / view.h);
+	const vw = W / s, vh = H / s;
+	const cx = view.x + view.w / 2, cy = view.y + view.h / 2;
+	svg.setAttribute('viewBox', `${f1(cx - vw / 2)} ${f1(cy - vh / 2)} ${f1(vw)} ${f1(vh)}`);
+	stScale = Math.max(.42, Math.min(1.55, Math.pow(s, -.72) * 1.05));
+	svg.style.setProperty('--ls', String(Math.max(.5, Math.min(1.5, Math.pow(s / .9, -.6)))));
+	renderStations();
+	placeMenu();
+}
+function toScreen(x, y) {
+	const vb = svg.viewBox.baseVal, [W, H] = svgSize();
+	return [(x - vb.x) / vb.width * W, (y - vb.y) / vb.height * H];
+}
+function toMap(sx, sy) {
+	const vb = svg.viewBox.baseVal, [W, H] = svgSize();
+	return [vb.x + sx / W * vb.width, vb.y + sy / H * vb.height];
+}
+function fit() {
+	const [W, H] = svgSize();
+	const top = 70, bottom = 58;
+	view = { x: -10, y: -top * MH / H, w: MW + 20, h: MH + (top + bottom) * MH / H };
+	if (W / H < 1) view = { x: MW * .3, y: MH * .25, w: MW * .45, h: MH * .5 };
+	applyView();
+}
+function zoomAt(sx, sy, factor) {
+	const vb = svg.viewBox.baseVal;
+	const [mx, my] = toMap(sx, sy);
+	const nw = Math.max(MW / 10, Math.min(MW * 1.5, vb.width * factor));
+	const k = nw / vb.width;
+	const nx = mx - (mx - vb.x) * k, ny = my - (my - vb.y) * k;
+	view = { x: nx, y: ny, w: nw, h: vb.height * k };
+	clampView();
+	applyView();
+}
+function clampView() {
+	const cx = Math.max(-MW * .1, Math.min(MW * 1.1, view.x + view.w / 2));
+	const cy = Math.max(-MH * .1, Math.min(MH * 1.1, view.y + view.h / 2));
+	view.x = cx - view.w / 2; view.y = cy - view.h / 2;
+}
+const pointers = new Map();
+let panStart = null, pinch = null;
+svg.addEventListener('pointerdown', (e) => {
+	pointers.set(e.pointerId, [e.clientX, e.clientY]);
+	dragMoved = false;
+	if (pointers.size === 1) { const vb = svg.viewBox.baseVal; panStart = { sx: e.clientX, sy: e.clientY, vx: vb.x, vy: vb.y, w: vb.width, h: vb.height }; }
+	if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) }; }
+});
+svg.addEventListener('pointermove', (e) => {
+	if (!pointers.has(e.pointerId)) return;
+	pointers.set(e.pointerId, [e.clientX, e.clientY]);
+	if (pointers.size === 2 && pinch) {
+		const [a, b] = [...pointers.values()];
+		const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+		zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, pinch.d / d);
+		pinch.d = d; dragMoved = true;
+		return;
+	}
+	if (!panStart) return;
+	const dx = e.clientX - panStart.sx, dy = e.clientY - panStart.sy;
+	if (!dragMoved && Math.hypot(dx, dy) < 5) return;
+	if (!dragMoved) { dragMoved = true; svg.setPointerCapture(e.pointerId); svg.classList.add('panning'); }
+	const [W] = svgSize();
+	const k = panStart.w / W;
+	view = { x: panStart.vx - dx * k, y: panStart.vy - dy * k, w: panStart.w, h: panStart.h };
+	clampView();
+	applyView();
+});
+const endPointer = (e) => {
+	pointers.delete(e.pointerId);
+	if (pointers.size < 2) pinch = null;
+	if (pointers.size === 0) { panStart = null; svg.classList.remove('panning'); setTimeout(() => { dragMoved = false; }, 0); }
+};
+svg.addEventListener('pointerup', endPointer);
+svg.addEventListener('pointercancel', endPointer);
+svg.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * .0015)); }, { passive: false });
+svg.addEventListener('click', () => { if (!dragMoved && selected) closeMenu(); });
+document.getElementById('zin').addEventListener('click', () => { const [W, H] = svgSize(); zoomAt(W / 2, H / 2, 1 / 1.4); });
+document.getElementById('zout').addEventListener('click', () => { const [W, H] = svgSize(); zoomAt(W / 2, H / 2, 1.4); });
+document.getElementById('zfit').addEventListener('click', fit);
+window.addEventListener('resize', applyView);
+
+/* ================= auto traffic ================= */
+let autoTimer = null;
+function autoStep() {
+	autoTimer = setTimeout(autoStep, (2600 + Math.random() * 2600) / speed);
+	if (!auto) return;
+	const on = PEOPLE.filter((p) => !STATIONS[p].off);
+	if (on.length < 1 || pendingCount() >= 3) return;
+	const from = on[Math.floor(Math.random() * on.length)];
+	const r = Math.random();
+	if (r < .72) {
+		const others = PEOPLE.filter((p) => p !== from);
+		actDM(from, others[Math.floor(Math.random() * others.length)], true);
+	} else if (r < .9) actGroup(from, true);
+	else actAnnounce(from);
+}
+function setAuto(v) {
+	auto = v;
+	renderHud();
+	if (v) toast(T('▶ Traffic on: the five people write to each other and to the group on their own.', '▶ Verkehr an: Die fünf schreiben sich jetzt von selbst und an die Gruppe.'), 'ok');
+}
+
+/* ================= HUD & language ================= */
+function renderHud() {
+	const de = lang === 'de';
+	document.getElementById('autoBtn').textContent = auto ? (de ? '⏸ Verkehr' : '⏸ Traffic') : (de ? '▶ Verkehr' : '▶ Traffic');
+	document.getElementById('autoBtn').setAttribute('aria-pressed', String(auto));
+	document.getElementById('rangeBtn').textContent = de ? '◎ Reichweite' : '◎ Range';
+	document.getElementById('rangeBtn').setAttribute('aria-pressed', String(showRanges));
+	document.getElementById('logBtn').textContent = de ? '📜 Protokoll' : '📜 Log';
+	document.getElementById('logBtn').setAttribute('aria-pressed', String(!document.getElementById('logbox').hidden));
+	document.getElementById('resetBtn').textContent = de ? '↺ Neu' : '↺ Reset';
+	document.getElementById('langBtn').textContent = de ? 'EN' : 'DE';
+	document.getElementById('langBtn').setAttribute('aria-label', de ? 'Switch to English' : 'Auf Deutsch umschalten');
+	document.getElementById('logTitle').textContent = de ? 'Was passiert' : 'What\'s happening';
+	document.getElementById('speedTxt').textContent = String(speed).replace('.', de ? ',' : '.') + '×';
+}
+function setLang(l) {
+	lang = l === 'de' ? 'de' : 'en';
+	document.documentElement.lang = lang;
+	document.documentElement.classList.remove('de', 'en');
+	document.documentElement.classList.add(lang);
+	document.title = lang === 'de' ? 'Funkland – MeshCore & Reticulum im Schwarzwald' : 'Funkland – MeshCore & Reticulum in the Black Forest';
+	svg.setAttribute('aria-label', lang === 'de' ? 'Karte von Freiburg und dem Schwarzwald' : 'Map of Freiburg and the Black Forest');
+	for (const t of document.querySelectorAll('[data-i18n]')) t.textContent = tr(JSON.parse(t.dataset.i18n));
+	try { localStorage.setItem('lang', lang); } catch (e) {}
+	renderHud(); renderStations(); renderMenu(); renderStats();
+	if (!document.getElementById('logbox').hidden) renderLog();
+}
+function resetAll() {
+	clearActivity();
+	for (const id in STATIONS) STATIONS[id].off = false;
+	for (const l of LINKS) l.blocked = false;
+	ST.mc = mcInit(); ST.rn = rnInit();
+	for (const m of ['mc', 'rn']) TOTALS[m] = { dm: 0, dmTx: 0, grp: 0, grpTx: 0, tcp: 0 };
+	logItems = [];
+	closeMenu();
+	renderStations(); renderStats(); renderLog();
+}
+function showHelp(v) {
+	document.getElementById('help').hidden = !v;
+	document.getElementById('shade').hidden = !v;
+	try { if (!v) localStorage.setItem('funklandSeen', '1'); } catch (e) {}
+}
+for (const b of document.querySelectorAll('[data-mode]')) b.addEventListener('click', () => setMode(b.dataset.mode));
+document.getElementById('autoBtn').addEventListener('click', () => setAuto(!auto));
+document.getElementById('speed').addEventListener('input', (e) => { speed = [0.5, 1, 2, 4][+e.target.value]; renderHud(); });
+document.getElementById('rangeBtn').addEventListener('click', () => { showRanges = !showRanges; renderHud(); renderStations(); });
+document.getElementById('logBtn').addEventListener('click', () => { const lb = document.getElementById('logbox'); lb.hidden = !lb.hidden; if (!lb.hidden) renderLog(); renderHud(); });
+document.getElementById('logClose').addEventListener('click', () => { document.getElementById('logbox').hidden = true; renderHud(); });
+document.getElementById('resetBtn').addEventListener('click', () => { resetAll(); toast(T('↺ Everything reset: all radios on, all paths forgotten.', '↺ Alles zurückgesetzt: alle Geräte an, alle Pfade vergessen.')); });
+document.getElementById('helpBtn').addEventListener('click', () => showHelp(true));
+document.getElementById('helpStart').addEventListener('click', () => showHelp(false));
+document.getElementById('shade').addEventListener('click', () => showHelp(false));
+document.getElementById('langBtn').addEventListener('click', () => setLang(lang === 'de' ? 'en' : 'de'));
+document.addEventListener('keydown', (e) => {
+	if (e.target.closest && e.target.closest('input, button, select')) { if (e.key !== 'Escape') return; }
+	if (e.key === 'Escape') { if (!document.getElementById('help').hidden) showHelp(false); else closeMenu(); }
+	else if (e.key === 'm' || e.key === 'M') setMode(mode === 'mc' ? 'rn' : 'mc');
+	else if (e.key === ' ') { e.preventDefault(); setAuto(!auto); }
+	else if (e.key === 'l' || e.key === 'L') document.getElementById('logBtn').click();
+	else if (e.key === '+' || e.key === '=') document.getElementById('zin').click();
+	else if (e.key === '-') document.getElementById('zout').click();
+});
+
+/* ================= start ================= */
+buildTerrain();
+buildStations();
+ST.mc = mcInit(); ST.rn = rnInit();
+const q = new URLSearchParams(location.search);
+let storedLang = null; try { storedLang = localStorage.getItem('lang'); } catch (e) {}
+setLang(q.get('lang') || storedLang || ((navigator.language || 'en').toLowerCase().startsWith('de') ? 'de' : 'en'));
+setMode(q.get('mode') === 'rn' ? 'rn' : 'mc', true);
+fit();
+renderStats();
+let seen = null; try { seen = localStorage.getItem('funklandSeen'); } catch (e) {}
+if (!seen && q.get('help') !== '0') showHelp(true);
+if (q.get('auto') === '1') setAuto(true);
+autoStep();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
